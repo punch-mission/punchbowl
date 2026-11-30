@@ -7,18 +7,18 @@ and then generate final gains, or call either public stage independently.
 The editable parameters below control the scientific measurement and fitting.
 """
 
-import csv
 import gc
-import itertools
-import json
-import multiprocessing as mp
 import os
 import re
+import csv
+import json
 import warnings
-from bisect import bisect_left, bisect_right
+import itertools
+import multiprocessing as mp
 from copy import deepcopy
-from datetime import UTC, datetime, timedelta
+from bisect import bisect_left, bisect_right
 from pathlib import Path
+from datetime import UTC, datetime, timedelta
 
 import numpy as np
 import reproject

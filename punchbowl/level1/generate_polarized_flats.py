@@ -1,4 +1,5 @@
-"""Build sequence-resolved WFI stellar-response and tensor-gain calibrations.
+"""
+Build sequence-resolved WFI stellar-response and tensor-gain calibrations.
 
 This self-contained module uses installed PUNCHbowl APIs, without experiment
 module imports or sys.path changes. Run as a script to measure response maps
@@ -79,7 +80,7 @@ SAVE_MEASUREMENT_CHECKPOINTS = True  # Save valid arrays before pooled regressio
 OVERWRITE_OUTPUT = True
 
 CHANNELS = ("M", "Z", "P")
-HEADER_TIME_KEYS = ('DATE-OBS', 'DATEOBS', 'DATE-BEG', 'DATE-END', 'MJD-OBS', 'JD-OBS', 'MJD')
+HEADER_TIME_KEYS = ("DATE-OBS", "DATEOBS", "DATE-BEG", "DATE-END", "MJD-OBS", "JD-OBS", "MJD")
 TENSOR_OVERWRITE_OUTPUT = False
 
 # PARAMETERS: final clear-flat multiplication (third stage).
@@ -118,18 +119,16 @@ DIRECT_HUBER_ITERATIONS = 12
 DIRECT_HUBER_K = 1.5
 
 
-
-def get_file_type(file_path, file_types):
-    """Checks if the file matches any of the target types."""
+def get_file_type(file_path: str | Path, file_types: tuple[str, ...]) -> str | None:
+    """Check whether the file matches any of the target types."""
     name = Path(file_path).name
     for t_type in file_types:
-        if f'_{t_type}_' in name:
+        if f"_{t_type}_" in name:
             return t_type
     return None
 
 
-
-def get_obs_time(file_path, prefer_header=True):
+def get_obs_time(file_path: str | Path, prefer_header: bool = True) -> Time:
     """Read observation time from FITS headers, falling back to its filename."""
     if prefer_header:
         # PUNCH image metadata live in extension 1, while some other FITS files
@@ -142,24 +141,28 @@ def get_obs_time(file_path, prefer_header=True):
                     if key not in header:
                         continue
                     value = header[key]
-                    if key.startswith('MJD'):
-                        return Time(float(value), format='mjd')
-                    if key.startswith('JD'):
-                        return Time(float(value), format='jd')
+                    if key.startswith("MJD"):
+                        return Time(float(value), format="mjd")
+                    if key.startswith("JD"):
+                        return Time(float(value), format="jd")
                     return Time(value)
-            except Exception:
-                continue
+            except (OSError, ValueError, TypeError, IndexError, KeyError):
+                pass  # Fall back to the other header or the filename timestamp.
 
     name = Path(file_path).name
-    match = re.search(r'(20\d{12})', name)
+    match = re.search(r"(20\d{12})", name)
     if match:
-        return Time.strptime(match.group(1), '%Y%m%d%H%M%S')
+        return Time.strptime(match.group(1), "%Y%m%d%H%M%S")
 
-    raise ValueError(f'Could not determine observation time for {file_path}')
+    raise ValueError(f"Could not determine observation time for {file_path}")
 
 
-
-def build_records(files, file_types, prefer_header=True, read_quality_metadata=False):
+def build_records(
+    files: list[str],
+    file_types: tuple[str, ...],
+    prefer_header: bool = True,
+    read_quality_metadata: bool = False,
+) -> tuple[list[dict], list[tuple[int, str, str]]]:
     """Read chronological frame records, retaining CROTA and OUTLIER for grouping."""
     records = []
     skipped = []
@@ -174,84 +177,89 @@ def build_records(files, file_types, prefer_header=True, read_quality_metadata=F
             if read_quality_metadata:
                 # Level-1 PUNCH metadata are stored with the image in HDU 1.
                 header = fits.getheader(file_path, 1)
-                crota = float(header['CROTA'])
-                outlier = int(header['OUTLIER'])
+                crota = float(header["CROTA"])
+                outlier = int(header["OUTLIER"])
                 if not np.isfinite(crota):
-                    raise ValueError('CROTA is not finite')
-        except Exception as exc:
+                    raise ValueError("CROTA is not finite")  # noqa: TRY301 - report invalid files in the skip audit.
+        except (OSError, ValueError, TypeError, IndexError, KeyError) as exc:
             skipped.append((index, file_path, str(exc)))
             continue
 
         record = {
-            'index': index,
-            'file': file_path,
-            'type': f_type,
-            'time': obs_time,
-            'unix': float(obs_time.unix),
+            "index": index,
+            "file": file_path,
+            "type": f_type,
+            "time": obs_time,
+            "unix": float(obs_time.unix),
         }
         if read_quality_metadata:
-            record['crota'] = crota
-            record['outlier'] = outlier
+            record["crota"] = crota
+            record["outlier"] = outlier
         records.append(record)
 
-    records.sort(key=lambda record: record['unix'])
+    records.sort(key=lambda record: record["unix"])
     return records, skipped
 
 
-
-def group_files(files, file_types=('PM1', 'PZ1', 'PP1'), max_span_s=180,
-                prefer_header=True, unique_files=True, maximum_crota_spread_deg=None):
+def group_files(  # noqa: C901 - keep unique-file and CROTA matching together for scientific readability.
+    files: list[str],
+    file_types: tuple[str, ...] = ("PM1", "PZ1", "PP1"),
+    max_span_s: float = 180,
+    prefer_header: bool = True,
+    unique_files: bool = True,
+    maximum_crota_spread_deg: float | None = None,
+) -> tuple[list[dict], list[dict], list[tuple[int, str, str]]]:
     """
-    Generalized grouping. Works for pairs, triplets, quads, etc., 
+    Group pairs, triplets, or larger sets of frames.
+
     based on the tuple passed into `file_types`.
     """
     if maximum_crota_spread_deg is not None and maximum_crota_spread_deg <= 0:
-        raise ValueError('maximum_crota_spread_deg must be positive')
+        raise ValueError("maximum_crota_spread_deg must be positive")
     records, skipped = build_records(
-        files, file_types, prefer_header=prefer_header,
+        files,
+        file_types,
+        prefer_header=prefer_header,
         read_quality_metadata=maximum_crota_spread_deg is not None,
     )
-    
+
     # Group records by their type
     grouped = {
         f_type: sorted(
-            [record for record in records if record['type'] == f_type],
-            key=lambda record: record['unix']
+            [record for record in records if record["type"] == f_type],
+            key=lambda record: record["unix"],
         )
         for f_type in file_types
     }
 
     missing = [f_type for f_type, group in grouped.items() if len(group) == 0]
     if missing:
-        raise ValueError(f'Missing files for: {missing}')
+        raise ValueError(f"Missing files for: {missing}")
 
     # Designate the first type as the "anchor" to set our time windows
     anchor_type = file_types[0]
     other_types = file_types[1:]
-    
+
     # Pre-extract unix times for the 'other' types for fast binary searching
-    other_times = {
-        t_type: np.array([record['unix'] for record in grouped[t_type]])
-        for t_type in other_types
-    }
-    
+    other_times = {t_type: np.array([record["unix"] for record in grouped[t_type]]) for t_type in other_types}
+
     candidates = []
 
     # Iterate over the anchor type
     for anchor_record in grouped[anchor_type]:
-        left = anchor_record['unix'] - max_span_s
-        right = anchor_record['unix'] + max_span_s
+        left = anchor_record["unix"] - max_span_s
+        right = anchor_record["unix"] + max_span_s
 
         # Find all valid records for the remaining types within the time window
         matches_per_type = []
         for t_type in other_types:
             t_array = other_times[t_type]
             t_records = grouped[t_type]
-            
+
             idx_left = bisect_left(t_array, left)
             idx_right = bisect_right(t_array, right)
             matches_per_type.append(t_records[idx_left:idx_right])
-            
+
         # If any of the required types have no matches in this window, skip early
         if any(len(m) == 0 for m in matches_per_type):
             continue
@@ -259,35 +267,35 @@ def group_files(files, file_types=('PM1', 'PZ1', 'PP1'), max_span_s=180,
         # Generate every possible combination of matches using itertools.product
         # This replaces the hardcoded, nested `for` loops
         for other_combo in itertools.product(*matches_per_type):
-            combo = (anchor_record,) + other_combo
-            times = np.array([record['unix'] for record in combo])
+            combo = (anchor_record, *other_combo)
+            times = np.array([record["unix"] for record in combo])
             span_s = float(times.max() - times.min())
 
             if span_s > max_span_s:
                 continue
 
             if maximum_crota_spread_deg is not None:
-                angles = np.array([record['crota'] for record in combo])
+                angles = np.array([record["crota"] for record in combo])
                 # Circular differences keep +179 and -179 degrees adjacent.
                 differences = (angles - angles[0] + 180.0) % 360.0 - 180.0
                 if np.max(np.abs(differences)) > maximum_crota_spread_deg:
                     continue
 
             candidate = {
-                'indices': [record['index'] for record in combo],
-                'files': [record['file'] for record in combo],
-                'types': [record['type'] for record in combo],
-                'times': [record['time'].isot for record in combo],
-                'span_s': span_s,
-                'center_unix': float(times.mean()),
+                "indices": [record["index"] for record in combo],
+                "files": [record["file"] for record in combo],
+                "types": [record["type"] for record in combo],
+                "times": [record["time"].isot for record in combo],
+                "span_s": span_s,
+                "center_unix": float(times.mean()),
             }
             if maximum_crota_spread_deg is not None:
-                candidate['crota_deg'] = float((angles[0] + np.mean(differences) + 180.0) % 360.0 - 180.0)
-                candidate['outlier_flags'] = tuple(record['outlier'] for record in combo)
+                candidate["crota_deg"] = float((angles[0] + np.mean(differences) + 180.0) % 360.0 - 180.0)
+                candidate["outlier_flags"] = tuple(record["outlier"] for record in combo)
             candidates.append(candidate)
 
     # Sort primarily by tightest span, then by time
-    candidates.sort(key=lambda candidate: (candidate['span_s'], candidate['center_unix']))
+    candidates.sort(key=lambda candidate: (candidate["span_s"], candidate["center_unix"]))
 
     if not unique_files:
         return candidates, records, skipped
@@ -295,13 +303,12 @@ def group_files(files, file_types=('PM1', 'PZ1', 'PP1'), max_span_s=180,
     selected = []
     used_indices = set()
     for candidate in candidates:
-        if any(index in used_indices for index in candidate['indices']):
+        if any(index in used_indices for index in candidate["indices"]):
             continue
         selected.append(candidate)
-        used_indices.update(candidate['indices'])
+        used_indices.update(candidate["indices"])
 
     return selected, records, skipped
-
 
 
 def selected_wfi_numbers(wfi_selection: str | int) -> list[int]:
@@ -319,8 +326,7 @@ def selected_wfi_numbers(wfi_selection: str | int) -> list[int]:
     return [wfi_number]
 
 
-
-def discover_mzp_triplets(
+def discover_mzp_triplets(  # noqa: C901 - keep the scientific stage and validation steps visible.
     input_root: str | Path,
     wfi_selection: str | int,
     file_version: str | None,
@@ -330,7 +336,8 @@ def discover_mzp_triplets(
     maximum_dwell_gap_s: float = 360.0,
     input_glob_pattern: str | None = None,
 ) -> tuple[list[dict], list[dict]]:
-    """Find unique PM/PZ/PP combinations for one WFI or all three WFIs.
+    """
+    Find unique PM/PZ/PP combinations for one WFI or all three WFIs.
 
     Matching is delegated to the local ``group_files`` function.  The
     returned triplets are reordered chronologically after that function performs
@@ -362,15 +369,15 @@ def discover_mzp_triplets(
         else:
             files = sorted(input_root.glob(f"P[MPZ]{wfi_number}/**/*.fits"))
             discovery_directory = input_root
-        print(f"Found {len(files)} WFI{wfi_number} files!")
+        print(f"Found {len(files)} WFI{wfi_number} files!")  # noqa: T201 - retain batch progress in server logs.
         if file_version is not None:
             version_text = file_version if file_version.startswith("v") else f"v{file_version}"
             files = [path for path in files if path.stem.endswith(f"_{version_text}")]
-        print(f'Number of files: {len(files)} for WFI-{wfi_number}')
+        print(f"Number of files: {len(files)} for WFI-{wfi_number}")  # noqa: T201 - retain batch progress in server logs.
         if not files:
             raise FileNotFoundError(
                 f"No WFI-{wfi_number} FITS matched in {input_root}; "
-                f"pattern={input_glob_pattern!r}, version={file_version!r}"
+                f"pattern={input_glob_pattern!r}, version={file_version!r}",
             )
         file_types = (f"PM{wfi_number}", f"PZ{wfi_number}", f"PP{wfi_number}")
         grouped_triplets, records, skipped = group_files(
@@ -392,9 +399,7 @@ def discover_mzp_triplets(
             for triplet_index, triplet in enumerate(grouped_triplets):
                 if current_group:
                     previous = grouped_triplets[current_group[-1]]
-                    angle_difference = (
-                        (triplet["crota_deg"] - previous["crota_deg"] + 180.0) % 360.0 - 180.0
-                    )
+                    angle_difference = (triplet["crota_deg"] - previous["crota_deg"] + 180.0) % 360.0 - 180.0
                     time_difference = triplet["center_unix"] - previous["center_unix"]
                     if abs(angle_difference) > maximum_crota_spread_deg or time_difference > maximum_dwell_gap_s:
                         dwell_groups.append(current_group)
@@ -429,7 +434,7 @@ def discover_mzp_triplets(
                     "outlier_flags": triplet.get("outlier_flags"),
                     "dwell_index": triplet.get("dwell_index"),
                     "sequence": triplet.get("sequence"),
-                }
+                },
             )
 
         if maximum_crota_spread_deg is not None:
@@ -452,22 +457,23 @@ def discover_mzp_triplets(
                 "timed_records": len(records),
                 "skipped_files": len(skipped),
                 "skipped_file_details": [
-                    {"path": str(file_path), "reason": reason}
-                    for _, file_path, reason in skipped
+                    {"path": str(file_path), "reason": reason} for _, file_path, reason in skipped
                 ],
                 "unique_triplets": len(grouped_triplets),
                 "accepted_triplets": sum(
                     triplet.get("selection_reason") == "accepted"
-                    for triplet in triplets if triplet["wfi"] == wfi_number
-                ) if maximum_crota_spread_deg is not None else None,
+                    for triplet in triplets
+                    if triplet["wfi"] == wfi_number
+                )
+                if maximum_crota_spread_deg is not None
+                else None,
                 "file_version": file_version,
                 "maximum_triplet_span_s": maximum_triplet_span_s,
-            }
+            },
         )
 
     triplets.sort(key=lambda triplet: (triplet["center_time"], triplet["wfi"]))
     return triplets, discovery_rows
-
 
 
 def select_triplet_range(
@@ -476,7 +482,8 @@ def select_triplet_range(
     maximum_triplets_per_wfi: int | None,
     triplet_stride: int = 1,
 ) -> list[dict]:
-    """Apply per-WFI input range, then stride independently within each sequence.
+    """
+    Apply per-WFI input range, then stride independently within each sequence.
 
     Start/count define the original chronological range BEFORE subsampling.
     A stride of two retains every other M/Z/P triplet within each sequence,
@@ -502,7 +509,6 @@ def select_triplet_range(
     return selected
 
 
-
 def load_ordered_mzp(pm_path: str | Path, pz_path: str | Path, pp_path: str | Path) -> list[PUNCHCube]:
     """Load one PM/PZ/PP triplet and verify that it comes from one observatory."""
     cubes = [load_ndcube_from_fits(str(path)) for path in (pm_path, pz_path, pp_path)]
@@ -515,14 +521,14 @@ def load_ordered_mzp(pm_path: str | Path, pz_path: str | Path, pp_path: str | Pa
     if len(obscodes) != 1:
         raise ValueError(f"The M/Z/P triplet spans multiple observatories: {sorted(obscodes)}")
 
-    print(f"Loaded PM/PZ/PP shapes: {[cube.data.shape for cube in cubes]}")
-    print(f"Observatory: WFI{cubes[0].meta['OBSCODE'].value}")
+    print(f"Loaded PM/PZ/PP shapes: {[cube.data.shape for cube in cubes]}")  # noqa: T201 - retain batch progress in server logs.
+    print(f"Observatory: WFI{cubes[0].meta['OBSCODE'].value}")  # noqa: T201 - retain batch progress in server logs.
     return cubes
 
 
-
 def copy_mzp_cubes(cubes: list[PUNCHCube]) -> list[PUNCHCube]:
-    """Make independent double-precision data, uncertainty, WCS, and metadata copies.
+    """
+    Make independent double-precision data, uncertainty, WCS, and metadata copies.
 
     ``reproject_adaptive`` 0.19, used by the notebook's ``punchenv`` kernel,
     requires double-precision input/output buffers during L1 M/Z/P co-alignment.
@@ -535,15 +541,14 @@ def copy_mzp_cubes(cubes: list[PUNCHCube]) -> list[PUNCHCube]:
             cube.replace(
                 data=np.array(cube.data, dtype=np.float64, copy=True),
                 uncertainty=StdDevUncertainty(
-                    np.array(cube.uncertainty.array, dtype=np.float64, copy=True)
+                    np.array(cube.uncertainty.array, dtype=np.float64, copy=True),
                 ),
                 wcs=cube.wcs.deepcopy(),
                 celestial_wcs=(cube.celestial_wcs.deepcopy() if cube.celestial_wcs is not None else None),
                 meta=deepcopy(cube.meta),
-            )
+            ),
         )
     return copied
-
 
 
 def coalign_mzp_to_z_frame(mzp_cubes: list[PUNCHCube], scale_factor: float) -> list[PUNCHCube]:
@@ -581,10 +586,9 @@ def coalign_mzp_to_z_frame(mzp_cubes: list[PUNCHCube], scale_factor: float) -> l
                 uncertainty=StdDevUncertainty(output_array[1]),
                 celestial_wcs=target_celestial_wcs,
                 wcs=target_helio_wcs,
-            )
+            ),
         )
     return aligned_cubes
-
 
 
 def make_detection_image(aligned_data: np.ndarray, background_filter_size: int) -> tuple[np.ndarray, np.ndarray]:
@@ -610,7 +614,6 @@ def make_detection_image(aligned_data: np.ndarray, background_filter_size: int) 
     return detection_image, unsharp_image
 
 
-
 def circular_aperture_sums(
     data: np.ndarray,
     uncertainty: np.ndarray,
@@ -621,7 +624,7 @@ def circular_aperture_sums(
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, int]:
     """Measure raw circular-aperture sums in all three aligned channels."""
     radius_int = int(np.ceil(aperture_radius_px))
-    dy, dx = np.mgrid[-radius_int:radius_int + 1, -radius_int:radius_int + 1]
+    dy, dx = np.mgrid[-radius_int : radius_int + 1, -radius_int : radius_int + 1]
     aperture_mask = dx**2 + dy**2 <= aperture_radius_px**2
     aperture_pixel_count = int(np.sum(aperture_mask))
 
@@ -643,13 +646,13 @@ def circular_aperture_sums(
 
         data_cutout = data[
             :,
-            y_center - radius_int:y_center + radius_int + 1,
-            x_center - radius_int:x_center + radius_int + 1,
+            y_center - radius_int : y_center + radius_int + 1,
+            x_center - radius_int : x_center + radius_int + 1,
         ][:, aperture_mask]
         uncertainty_cutout = uncertainty[
             :,
-            y_center - radius_int:y_center + radius_int + 1,
-            x_center - radius_int:x_center + radius_int + 1,
+            y_center - radius_int : y_center + radius_int + 1,
+            x_center - radius_int : x_center + radius_int + 1,
         ][:, aperture_mask]
 
         all_pixels_valid = np.all(np.isfinite(data_cutout)) and np.all(np.isfinite(uncertainty_cutout))
@@ -662,7 +665,6 @@ def circular_aperture_sums(
         valid[star_index] = True
 
     return fluxes, flux_uncertainties, valid, aperture_pixel_count
-
 
 
 def make_channel_percentile_residuals(
@@ -688,7 +690,6 @@ def make_channel_percentile_residuals(
     return residuals
 
 
-
 def percentile_filtered_aperture_sums(
     data: np.ndarray,
     uncertainty: np.ndarray,
@@ -698,7 +699,8 @@ def percentile_filtered_aperture_sums(
     aperture_radius_px: float,
     saturation_limit: float,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, int]:
-    """Sum percentile-filtered intensities in a small circular star aperture.
+    """
+    Sum percentile-filtered intensities in a small circular star aperture.
 
     The percentile surface has already removed the local neighboring background.
     Therefore this is an aperture sum with *no separate annulus-background
@@ -726,7 +728,6 @@ def percentile_filtered_aperture_sums(
     return residual_sums, residual_uncertainties, original_valid, aperture_pixel_count
 
 
-
 def make_tile_origins(image_length: int, tile_size: int, tile_step: int) -> np.ndarray:
     """Return tile starts while forcing the final tile to meet the image boundary."""
     if tile_size > image_length:
@@ -736,7 +737,6 @@ def make_tile_origins(image_length: int, tile_size: int, tile_step: int) -> np.n
     if origins[-1] != final_origin:
         origins = np.append(origins, final_origin)
     return np.unique(origins)
-
 
 
 def available_memory_gb() -> float:
@@ -751,7 +751,6 @@ def available_memory_gb() -> float:
     return float("inf")
 
 
-
 def choose_worker_count() -> int:
     """Bound process count by CPU and estimated WFI-triplet memory."""
     cpu_limit = max(1, (os.cpu_count() or 1) - 1)
@@ -763,7 +762,6 @@ def choose_worker_count() -> int:
         return cpu_limit
     memory_limit = int(max(1.0, (available_memory - RESERVE_MEMORY_GB) / MEMORY_GB_PER_WORKER))
     return max(1, min(cpu_limit, memory_limit))
-
 
 
 def measure_triplet(job: tuple[dict, dict]) -> dict:
@@ -791,17 +789,27 @@ def measure_triplet(job: tuple[dict, dict]) -> dict:
             detection_threshold=config["detection_threshold_sigma"],
         )
         if len(coordinates) == 0:
-            raise ValueError("No stellar candidates detected")
+            raise ValueError("No stellar candidates detected")  # noqa: TRY301 - worker reports rejected triplets.
         x_stars, y_stars = coordinates[:, 0], coordinates[:, 1]
         if config["star_measurement_mode"] == "raw_aperture":
             measurements, measurement_uncertainties, valid, _ = circular_aperture_sums(
-                data, uncertainty, x_stars, y_stars, config["aperture_radius_px"], config["saturation_limit"]
+                data,
+                uncertainty,
+                x_stars,
+                y_stars,
+                config["aperture_radius_px"],
+                config["saturation_limit"],
             )
         else:
             residuals = make_channel_percentile_residuals(data, config["background_filter_size_px"])
             measurements, measurement_uncertainties, valid, _ = percentile_filtered_aperture_sums(
-                data, uncertainty, residuals, x_stars, y_stars,
-                config["aperture_radius_px"], config["saturation_limit"],
+                data,
+                uncertainty,
+                residuals,
+                x_stars,
+                y_stars,
+                config["aperture_radius_px"],
+                config["saturation_limit"],
             )
         valid &= np.all(np.isfinite(measurements), axis=1) & np.all(measurements > 0, axis=1)
         x_stars = x_stars[valid].astype(np.float32)
@@ -809,7 +817,7 @@ def measure_triplet(job: tuple[dict, dict]) -> dict:
         measurements = measurements[valid].astype(np.float32)
         measurement_uncertainties = measurement_uncertainties[valid].astype(np.float32)
         if len(x_stars) == 0:
-            raise ValueError("No positive finite stellar measurements")
+            raise ValueError("No positive finite stellar measurements")  # noqa: TRY301 - worker reports rejected triplets.
         result = {
             "wfi": triplet["wfi"],
             "sequence": triplet["sequence"],
@@ -829,17 +837,19 @@ def measure_triplet(job: tuple[dict, dict]) -> dict:
         }
         del aligned_cubes, preprocessed, data, uncertainty, unsharp_image
         gc.collect()
-        return result
-    except Exception as exc:
+        return result  # noqa: TRY300 - keep success cleanup adjacent to the result.
+    except Exception as exc:  # noqa: BLE001 - isolate failed triplets and preserve their error in the audit.
         gc.collect()
         return {
-            "wfi": triplet["wfi"], "sequence": triplet["sequence"],
-            "dwell_index": triplet["dwell_index"], "crota_deg": triplet["crota_deg"],
+            "wfi": triplet["wfi"],
+            "sequence": triplet["sequence"],
+            "dwell_index": triplet["dwell_index"],
+            "crota_deg": triplet["crota_deg"],
             "wfi_triplet_index": triplet["wfi_triplet_index"],
-            "center_time": triplet["center_time"], "status": "failed",
+            "center_time": triplet["center_time"],
+            "status": "failed",
             "error": f"{type(exc).__name__}: {exc}",
         }
-
 
 
 def fit_line(x: np.ndarray, y: np.ndarray, force_zero: bool) -> tuple[float, float, float, int]:
@@ -879,13 +889,12 @@ def fit_line(x: np.ndarray, y: np.ndarray, force_zero: bool) -> tuple[float, flo
     return slope, intercept, correlation, int(np.sum(keep))
 
 
-
 def build_response_maps(results: list[dict], wfi_number: int, sequence: int) -> tuple[dict, list[dict]]:
     """Pool stars into overlapping tiles and calculate requested maps."""
     valid_results = [
-        result for result in results
-        if result.get("status") == "complete" and result["wfi"] == wfi_number
-        and result["sequence"] == sequence
+        result
+        for result in results
+        if result.get("status") == "complete" and result["wfi"] == wfi_number and result["sequence"] == sequence
     ]
     if not valid_results:
         raise ValueError(f"No successful triplets for WFI-{wfi_number} sequence-{sequence}")
@@ -895,16 +904,34 @@ def build_response_maps(results: list[dict], wfi_number: int, sequence: int) -> 
     x_centers = x_origins.astype(float) + (TILE_SIZE_PX - 1) / 2
     y_centers = y_origins.astype(float) + (TILE_SIZE_PX - 1) / 2
     shape = (len(y_origins), len(x_origins))
-    maps = {name: np.full((3, *shape), np.nan, dtype=np.float32) for name in (
-        "ratio_slope", "ratio_intercept", "ratio_r", "gain_no_offset", "gain_slope", "gain_intercept", "gain_r", "n_points", "n_triplets", "n_raw", "n_gain", "n_ratio"
-    )}
+    maps = {
+        name: np.full((3, *shape), np.nan, dtype=np.float32)
+        for name in (
+            "ratio_slope",
+            "ratio_intercept",
+            "ratio_r",
+            "gain_no_offset",
+            "gain_slope",
+            "gain_intercept",
+            "gain_r",
+            "n_points",
+            "n_triplets",
+            "n_raw",
+            "n_gain",
+            "n_ratio",
+        )
+    }
     rows = []
     for yi, y0 in enumerate(y_origins):
         for xi, x0 in enumerate(x_origins):
             x_all, measurements_all, triplet_ids = [], [], []
             for result in valid_results:
-                inside = ((result["x"] >= x0) & (result["x"] < x0 + TILE_SIZE_PX)
-                          & (result["y"] >= y0) & (result["y"] < y0 + TILE_SIZE_PX))
+                inside = (
+                    (result["x"] >= x0)
+                    & (result["x"] < x0 + TILE_SIZE_PX)
+                    & (result["y"] >= y0)
+                    & (result["y"] < y0 + TILE_SIZE_PX)
+                )
                 indices = np.flatnonzero(inside)
                 if MAX_STARS_PER_TRIPLET_PER_TILE is not None and len(indices) > MAX_STARS_PER_TRIPLET_PER_TILE:
                     rss = np.sqrt(np.sum(result["measurements"][indices] ** 2, axis=1))
@@ -936,54 +963,91 @@ def build_response_maps(results: list[dict], wfi_number: int, sequence: int) -> 
                 maps["n_ratio"][channel_index, yi, xi] = n_ratio
                 maps["n_points"][channel_index, yi, xi] = n_gain
                 maps["n_triplets"][channel_index, yi, xi] = n_triplets
-                rows.append({
-                    "wfi": wfi_number, "sequence": sequence,
-                    "tile_y": yi, "tile_x": xi, "x_center": x_centers[xi], "y_center": y_centers[yi],
-                    "channel": channel, "n_points": n_gain, "n_triplets": n_triplets,
-                    "n_raw": len(measurements), "n_gain": n_gain, "n_ratio": n_ratio,
-                    "ratio_slope": ratio_slope, "ratio_intercept": ratio_intercept, "ratio_r": ratio_r,
-                    "gain_no_offset": gain_no_offset, "gain_slope": gain_slope, "gain_intercept": gain_intercept, "gain_r": gain_r,
-                })
+                rows.append(
+                    {
+                        "wfi": wfi_number,
+                        "sequence": sequence,
+                        "tile_y": yi,
+                        "tile_x": xi,
+                        "x_center": x_centers[xi],
+                        "y_center": y_centers[yi],
+                        "channel": channel,
+                        "n_points": n_gain,
+                        "n_triplets": n_triplets,
+                        "n_raw": len(measurements),
+                        "n_gain": n_gain,
+                        "n_ratio": n_ratio,
+                        "ratio_slope": ratio_slope,
+                        "ratio_intercept": ratio_intercept,
+                        "ratio_r": ratio_r,
+                        "gain_no_offset": gain_no_offset,
+                        "gain_slope": gain_slope,
+                        "gain_intercept": gain_intercept,
+                        "gain_r": gain_r,
+                    },
+                )
     maps["aligned_image_shape"] = (ny, nx)
     maps["x_tile_centers"] = x_centers
     maps["y_tile_centers"] = y_centers
     return maps, rows
 
 
-
 def write_star_measurements(path: Path, results: list[dict], wfi_number: int, sequence: int) -> int:
     """Write every valid observation; legacy star_id is a unique observation ID."""
-    fields = ["star_id", "wfi", "sequence", "dwell_index", "crota_deg", "triplet_index", "center_time", "x", "y",
-              "I_M", "I_Z", "I_P", "r_M", "r_Z", "r_P"]
+    fields = [
+        "star_id",
+        "wfi",
+        "sequence",
+        "dwell_index",
+        "crota_deg",
+        "triplet_index",
+        "center_time",
+        "x",
+        "y",
+        "I_M",
+        "I_Z",
+        "I_P",
+        "r_M",
+        "r_Z",
+        "r_P",
+    ]
     count = 0
     with path.open("w", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=fields)
         writer.writeheader()
         for result in results:
-            if (result.get("status") != "complete" or result["wfi"] != wfi_number
-                    or result["sequence"] != sequence):
+            if result.get("status") != "complete" or result["wfi"] != wfi_number or result["sequence"] != sequence:
                 continue
             measurements = result["measurements"]
             rss = np.sqrt(np.sum(measurements**2, axis=1))
             ratios = measurements / rss[:, None]
             for index, star_id in enumerate(result["star_ids"]):
-                writer.writerow({
-                    "star_id": int(star_id), "wfi": wfi_number, "sequence": sequence,
-                    "dwell_index": result["dwell_index"], "crota_deg": result["crota_deg"],
-                    "triplet_index": result["wfi_triplet_index"],
-                    "center_time": result["center_time"],
-                    "x": float(result["x"][index]), "y": float(result["y"][index]),
-                    "I_M": float(measurements[index, 0]), "I_Z": float(measurements[index, 1]),
-                    "I_P": float(measurements[index, 2]), "r_M": float(ratios[index, 0]),
-                    "r_Z": float(ratios[index, 1]), "r_P": float(ratios[index, 2]),
-                })
+                writer.writerow(
+                    {
+                        "star_id": int(star_id),
+                        "wfi": wfi_number,
+                        "sequence": sequence,
+                        "dwell_index": result["dwell_index"],
+                        "crota_deg": result["crota_deg"],
+                        "triplet_index": result["wfi_triplet_index"],
+                        "center_time": result["center_time"],
+                        "x": float(result["x"][index]),
+                        "y": float(result["y"][index]),
+                        "I_M": float(measurements[index, 0]),
+                        "I_Z": float(measurements[index, 1]),
+                        "I_P": float(measurements[index, 2]),
+                        "r_M": float(ratios[index, 0]),
+                        "r_Z": float(ratios[index, 1]),
+                        "r_P": float(ratios[index, 2]),
+                    },
+                )
                 count += 1
     return count
 
 
-
-def write_response_fits(path: Path, maps: dict, wfi_number: int, sequence: int,
-                        n_triplets: int, overwrite: bool) -> None:
+def write_response_fits(
+    path: Path, maps: dict, wfi_number: int, sequence: int, n_triplets: int, overwrite: bool,
+) -> None:
     """Write regression maps and tile coordinates as a multi-extension FITS."""
     primary = fits.PrimaryHDU()
     primary.header["METHOD"] = "STAR-MULTIPLICATIVE-REGRESSION"
@@ -1003,11 +1067,25 @@ def write_response_fits(path: Path, maps: dict, wfi_number: int, sequence: int,
     primary.header["ALNNY"], primary.header["ALNNX"] = maps["aligned_image_shape"]
     primary.header["COORDFRM"] = "UNDISTORTED-Z"
     hdus = [primary]
-    for name in ("ratio_slope", "ratio_intercept", "ratio_r", "gain_no_offset", "gain_slope", "gain_intercept", "gain_r", "n_points", "n_triplets", "n_raw", "n_gain", "n_ratio"):
+    for name in (
+        "ratio_slope",
+        "ratio_intercept",
+        "ratio_r",
+        "gain_no_offset",
+        "gain_slope",
+        "gain_intercept",
+        "gain_r",
+        "n_points",
+        "n_triplets",
+        "n_raw",
+        "n_gain",
+        "n_ratio",
+    ):
         hdus.append(fits.ImageHDU(maps[name], name=name.upper()[:16]))
-    hdus.extend([fits.ImageHDU(maps["x_tile_centers"], name="TILE_X"), fits.ImageHDU(maps["y_tile_centers"], name="TILE_Y")])
+    hdus.extend(
+        [fits.ImageHDU(maps["x_tile_centers"], name="TILE_X"), fits.ImageHDU(maps["y_tile_centers"], name="TILE_Y")],
+    )
     fits.HDUList(hdus).writeto(path, overwrite=overwrite, checksum=True)
-
 
 
 def save_response_plot(path: Path, maps: dict, wfi_number: int, sequence: int) -> None:
@@ -1016,14 +1094,15 @@ def save_response_plot(path: Path, maps: dict, wfi_number: int, sequence: int) -
     columns = (("ratio_slope", "Ratio slope"), ("ratio_intercept", "Ratio intercept"), ("ratio_r", "Pearson r"))
     for channel_index, channel in enumerate(CHANNELS):
         for column_index, (name, title) in enumerate(columns):
-            image = axes[channel_index, column_index].imshow(maps[name][channel_index], origin="lower", cmap="coolwarm" if name != "ratio_r" else "viridis")
+            image = axes[channel_index, column_index].imshow(
+                maps[name][channel_index], origin="lower", cmap="coolwarm" if name != "ratio_r" else "viridis",
+            )
             axes[channel_index, column_index].set_title(f"WFI-{wfi_number} sequence-{sequence} {channel}: {title}")
             figure.colorbar(image, ax=axes[channel_index, column_index], shrink=0.8)
     figure.suptitle("Pooled stellar multiplicative-response regression")
     figure.tight_layout()
     figure.savefig(path, dpi=160)
     plt.close(figure)
-
 
 
 def save_gain_plot(path: Path, maps: dict, wfi_number: int, sequence: int) -> None:
@@ -1039,7 +1118,6 @@ def save_gain_plot(path: Path, maps: dict, wfi_number: int, sequence: int) -> No
     plt.close(figure)
 
 
-
 def summarize_response_maps(maps: dict, wfi_number: int, sequence: int) -> dict:
     """Summarize unity departure, intercept scale, and fit quality per channel."""
     summary = {"wfi": wfi_number, "sequence": sequence, "channels": {}}
@@ -1051,24 +1129,26 @@ def summarize_response_maps(maps: dict, wfi_number: int, sequence: int) -> dict:
         finite_intercept = intercept[np.isfinite(intercept)]
         finite_correlation = correlation[np.isfinite(correlation)]
         summary["channels"][channel] = {
-            "finite_tiles": int(len(finite_gain)),
+            "finite_tiles": len(finite_gain),
             "gain_median": float(np.nanmedian(finite_gain)) if len(finite_gain) else None,
             "gain_std": float(np.nanstd(finite_gain)) if len(finite_gain) else None,
             "gain_median_departure_percent": float(100 * (np.nanmedian(finite_gain) - 1)) if len(finite_gain) else None,
             "ratio_intercept_median": float(np.nanmedian(finite_intercept)) if len(finite_intercept) else None,
-            "ratio_intercept_abs_median": float(np.nanmedian(np.abs(finite_intercept))) if len(finite_intercept) else None,
+            "ratio_intercept_abs_median": float(np.nanmedian(np.abs(finite_intercept)))
+            if len(finite_intercept)
+            else None,
             "ratio_r_median": float(np.nanmedian(finite_correlation)) if len(finite_correlation) else None,
         }
     return summary
 
 
-
-def analyze_stellar_response(
+def analyze_stellar_response(  # noqa: C901 - keep the scientific stage and validation steps visible.
     input_root: str | Path,
     output_root: str | Path,
     input_glob_pattern: str | None = INPUT_GLOB_PATTERN,
 ) -> Path:
-    """Measure stars and fit each CROTA-dwell sequence independently.
+    """
+    Measure stars and fit each CROTA-dwell sequence independently.
 
     Parameters
     ----------
@@ -1083,19 +1163,30 @@ def analyze_stellar_response(
     -------
     Path
         Response directory consumed by generate_tensor_calibrations.
+
     """
     if START_DAY < 1 or END_DAY < START_DAY:
         raise ValueError("Require 1 <= START_DAY <= END_DAY (inclusive UTC days)")
     output_root = Path(output_root) / "multiplicative_response"
     output_root.mkdir(parents=True, exist_ok=True)
-    existing_products = list(output_root.glob("WFI-*/sequence-*/*")) + list(output_root.glob("measurements/WFI-*/sequence-*/*.npz"))
+    existing_products = list(output_root.glob("WFI-*/sequence-*/*")) + list(
+        output_root.glob("measurements/WFI-*/sequence-*/*.npz"),
+    )
     if (output_root / "run_parameters.json").exists():
         existing_products.append(output_root / "run_parameters.json")
     if existing_products and not OVERWRITE_OUTPUT:
-        raise FileExistsError(f"Response products already exist in {output_root}; choose a fresh OUTPUT_ROOT or explicitly set OVERWRITE_OUTPUT=True")
+        raise FileExistsError(
+            f"Response products already exist in {output_root}; "
+            "choose a fresh OUTPUT_ROOT or explicitly set OVERWRITE_OUTPUT=True",
+        )
     triplets, discovery_rows = discover_mzp_triplets(
-        Path(input_root), WFI_SELECTION, FILE_VERSION, MAXIMUM_TRIPLET_SPAN_S,
-        PREFER_HEADER_TIME, CROTA_MATCH_TOLERANCE_DEG, MAXIMUM_CROTA_DWELL_GAP_S,
+        Path(input_root),
+        WFI_SELECTION,
+        FILE_VERSION,
+        MAXIMUM_TRIPLET_SPAN_S,
+        PREFER_HEADER_TIME,
+        CROTA_MATCH_TOLERANCE_DEG,
+        MAXIMUM_CROTA_DWELL_GAP_S,
         input_glob_pattern=input_glob_pattern,
     )
     if not triplets:
@@ -1103,7 +1194,7 @@ def analyze_stellar_response(
 
     # Day 1 is the earliest discovered UTC calendar date.
     day_1 = datetime.fromisoformat(
-        min(triplet["center_time"] for triplet in triplets)
+        min(triplet["center_time"] for triplet in triplets),
     ).replace(hour=0, minute=0, second=0, microsecond=0)
 
     start_time = day_1 + timedelta(days=START_DAY - 1)
@@ -1111,13 +1202,12 @@ def analyze_stellar_response(
 
     # An exclusive stop includes the whole final day.
     triplets = [
-        triplet for triplet in triplets
-        if start_time <= datetime.fromisoformat(triplet["center_time"]) < stop_time
+        triplet for triplet in triplets if start_time <= datetime.fromisoformat(triplet["center_time"]) < stop_time
     ]
 
-    print(f"Selected UTC interval: {start_time} <= t < {stop_time}")
-    print(f"Triplets in selected interval: {len(triplets)}")
-    
+    print(f"Selected UTC interval: {start_time} <= t < {stop_time}")  # noqa: T201 - retain batch progress in server logs.
+    print(f"Triplets in selected interval: {len(triplets)}")  # noqa: T201 - retain batch progress in server logs.
+
     triplets = select_triplet_range(triplets, FIRST_TRIPLET_PER_WFI, MAXIMUM_TRIPLETS_PER_WFI, TRIPLET_STRIDE)
     if not triplets:
         raise RuntimeError("No triplets matched the requested selection")
@@ -1126,44 +1216,64 @@ def analyze_stellar_response(
         raise RuntimeError("No complete, OUTLIER-free CROTA-dwell pairs matched the selection")
     config = {
         "image_masks": [None if path is None else str(path) for path in IMAGE_MASKS],
-        "alphas_file": None if ALPHAS_FILE is None else str(ALPHAS_FILE), "trim_edges_px": TRIM_EDGES_PX,
-        "coalign_scale_factor": COALIGN_SCALE_FACTOR, "star_measurement_mode": STAR_MEASUREMENT_MODE,
-        "aperture_radius_px": APERTURE_RADIUS_PX, "background_filter_size_px": BACKGROUND_FILTER_SIZE_PX,
-        "detection_threshold_sigma": DETECTION_THRESHOLD_SIGMA, "saturation_limit": SATURATION_LIMIT,
+        "alphas_file": None if ALPHAS_FILE is None else str(ALPHAS_FILE),
+        "trim_edges_px": TRIM_EDGES_PX,
+        "coalign_scale_factor": COALIGN_SCALE_FACTOR,
+        "star_measurement_mode": STAR_MEASUREMENT_MODE,
+        "aperture_radius_px": APERTURE_RADIUS_PX,
+        "background_filter_size_px": BACKGROUND_FILTER_SIZE_PX,
+        "detection_threshold_sigma": DETECTION_THRESHOLD_SIGMA,
+        "saturation_limit": SATURATION_LIMIT,
     }
-    print(
+    print(  # noqa: T201 - retain batch progress in server logs.
         f"Selected {len(accepted_triplets)} of {len(triplets)} triplets after CROTA/OUTLIER checks; "
-        f"workers={choose_worker_count()}; available RAM={available_memory_gb():.1f} GB"
+        f"workers={choose_worker_count()}; available RAM={available_memory_gb():.1f} GB",
     )
     context = mp.get_context("spawn")
     results = []
     n_complete = n_failed = 0
-    with context.Pool(processes=choose_worker_count(), maxtasksperchild=1) as pool:
-        with tqdm(total=len(accepted_triplets), desc="Stellar response", unit="triplet") as progress:
-            for result in pool.imap_unordered(measure_triplet, [(triplet, config) for triplet in accepted_triplets]):
-                if SAVE_MEASUREMENT_CHECKPOINTS and result["status"] == "complete":
-                    checkpoint_root = output_root / "measurements" / f"WFI-{result['wfi']}" / f"sequence-{result['sequence']}"
-                    checkpoint_root.mkdir(parents=True, exist_ok=True)
-                    checkpoint_meta = {key: result[key] for key in (
-                        "wfi", "sequence", "dwell_index", "crota_deg", "wfi_triplet_index", "center_time", "image_shape", "source_paths"
-                    )}
-                    checkpoint_meta["measurement_config"] = config
-                    np.savez(
-                        checkpoint_root / f"triplet-{result['wfi_triplet_index']:06d}.npz",
-                        x=result["x"], y=result["y"], measurements=result["measurements"],
-                        measurement_uncertainties=result["measurement_uncertainties"],
-                        metadata=json.dumps(checkpoint_meta),
-                    )
-                results.append(result)
-                n_complete += result["status"] == "complete"
-                n_failed += result["status"] == "failed"
-                progress.update(1)
-                progress.set_postfix(complete=n_complete, failed=n_failed)
-                tqdm.write(
-                    f"{len(results)} out of {len(accepted_triplets)} total triplets done; "
-                    f"WFI-{result['wfi']} sequence-{result['sequence']}: {result['status']}; "
-                    f"complete={n_complete}, failed={n_failed} {result.get('error', '')}"
+    with (
+        context.Pool(processes=choose_worker_count(), maxtasksperchild=1) as pool,
+        tqdm(total=len(accepted_triplets), desc="Stellar response", unit="triplet") as progress,
+    ):
+        for result in pool.imap_unordered(measure_triplet, [(triplet, config) for triplet in accepted_triplets]):
+            if SAVE_MEASUREMENT_CHECKPOINTS and result["status"] == "complete":
+                checkpoint_root = (
+                    output_root / "measurements" / f"WFI-{result['wfi']}" / f"sequence-{result['sequence']}"
                 )
+                checkpoint_root.mkdir(parents=True, exist_ok=True)
+                checkpoint_meta = {
+                    key: result[key]
+                    for key in (
+                        "wfi",
+                        "sequence",
+                        "dwell_index",
+                        "crota_deg",
+                        "wfi_triplet_index",
+                        "center_time",
+                        "image_shape",
+                        "source_paths",
+                    )
+                }
+                checkpoint_meta["measurement_config"] = config
+                np.savez(
+                    checkpoint_root / f"triplet-{result['wfi_triplet_index']:06d}.npz",
+                    x=result["x"],
+                    y=result["y"],
+                    measurements=result["measurements"],
+                    measurement_uncertainties=result["measurement_uncertainties"],
+                    metadata=json.dumps(checkpoint_meta),
+                )
+            results.append(result)
+            n_complete += result["status"] == "complete"
+            n_failed += result["status"] == "failed"
+            progress.update(1)
+            progress.set_postfix(complete=n_complete, failed=n_failed)
+            tqdm.write(
+                f"{len(results)} out of {len(accepted_triplets)} total triplets done; "
+                f"WFI-{result['wfi']} sequence-{result['sequence']}: {result['status']}; "
+                f"complete={n_complete}, failed={n_failed} {result.get('error', '')}",
+            )
     successful = [result for result in results if result.get("status") == "complete"]
     # Persistent star identity is unnecessary for I_channel versus RSS regression.
     # Retain all detections; later days must never delete earlier observations.
@@ -1173,15 +1283,29 @@ def analyze_stellar_response(
         n_observations = len(result["x"])
         result["star_ids"] = np.arange(observation_offset, observation_offset + n_observations)
         observation_offset += n_observations
-    print(f"Successful triplets: {len(successful)} / {len(accepted_triplets)}; retained all {observation_offset} valid stellar observations")
-    result_by_triplet = {
-        (result["wfi"], result["wfi_triplet_index"]): result for result in results
-    }
-    
+    print(  # noqa: T201 - retain batch progress in server logs.
+        f"Successful triplets: {len(successful)} / {len(accepted_triplets)}; "
+        f"retained all {observation_offset} valid stellar observations",
+    )
+    result_by_triplet = {(result["wfi"], result["wfi_triplet_index"]): result for result in results}
+
     audit_fields = [
-        "wfi", "wfi_triplet_index", "dwell_index", "sequence", "center_time",
-        "crota_deg", "pm_outlier", "pz_outlier", "pp_outlier", "decision",
-        "processing_status", "processing_error", "n_measurements", "pm_path", "pz_path", "pp_path",
+        "wfi",
+        "wfi_triplet_index",
+        "dwell_index",
+        "sequence",
+        "center_time",
+        "crota_deg",
+        "pm_outlier",
+        "pz_outlier",
+        "pp_outlier",
+        "decision",
+        "processing_status",
+        "processing_error",
+        "n_measurements",
+        "pm_path",
+        "pz_path",
+        "pp_path",
     ]
     with (output_root / "triplet_decisions.csv").open("w", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=audit_fields)
@@ -1189,46 +1313,65 @@ def analyze_stellar_response(
         for triplet in triplets:
             result = result_by_triplet.get((triplet["wfi"], triplet["wfi_triplet_index"]), {})
             flags = triplet["outlier_flags"]
-            writer.writerow({
-                "wfi": triplet["wfi"], "wfi_triplet_index": triplet["wfi_triplet_index"],
-                "dwell_index": triplet["dwell_index"], "sequence": triplet["sequence"],
-                "center_time": triplet["center_time"], "crota_deg": triplet["crota_deg"],
-                "pm_outlier": flags[0], "pz_outlier": flags[1], "pp_outlier": flags[2],
-                "decision": triplet["selection_reason"],
-                "processing_status": result.get("status", "not_processed"),
-                "processing_error": result.get("error", ""),
-                "n_measurements": result.get("n_measurements", 0),
-                "pm_path": triplet["pm_path"], "pz_path": triplet["pz_path"],
-                "pp_path": triplet["pp_path"],
-            })
-    (output_root / "run_parameters.json").write_text(json.dumps({
-        "input_root": str(input_root), "input_glob_pattern": input_glob_pattern,
-        "start_day": START_DAY, "end_day": END_DAY,
-        "output_root": str(output_root), "wfi_selection": WFI_SELECTION,
-        "file_version": FILE_VERSION, "maximum_triplets_per_wfi": MAXIMUM_TRIPLETS_PER_WFI,
-        "star_measurement_mode": STAR_MEASUREMENT_MODE, "aperture_radius_px": APERTURE_RADIUS_PX,
-        "tile_size_px": TILE_SIZE_PX, "tile_step_px": TILE_STEP_PX, "minimum_points_per_tile": MINIMUM_POINTS_PER_TILE,
-        "successful_triplets": len(successful), "failed_triplets": len(results) - len(successful),
-        "triplet_stride": TRIPLET_STRIDE,
-        "first_triplet_per_wfi": FIRST_TRIPLET_PER_WFI,
-        "coalign_scale_factor": COALIGN_SCALE_FACTOR,
-        "identity_mode": "unique_observation_no_cross_triplet_filtering",
-        "retained_measurements": observation_offset,
-        "save_measurement_checkpoints": SAVE_MEASUREMENT_CHECKPOINTS,
-        "crota_match_tolerance_deg": CROTA_MATCH_TOLERANCE_DEG,
-        "maximum_crota_dwell_gap_s": MAXIMUM_CROTA_DWELL_GAP_S,
-        "accepted_triplets": len(accepted_triplets),
-        "rejected_triplets": len(triplets) - len(accepted_triplets),
-        "discovery": discovery_rows,
-    }, indent=2) + "\n")
+            writer.writerow(
+                {
+                    "wfi": triplet["wfi"],
+                    "wfi_triplet_index": triplet["wfi_triplet_index"],
+                    "dwell_index": triplet["dwell_index"],
+                    "sequence": triplet["sequence"],
+                    "center_time": triplet["center_time"],
+                    "crota_deg": triplet["crota_deg"],
+                    "pm_outlier": flags[0],
+                    "pz_outlier": flags[1],
+                    "pp_outlier": flags[2],
+                    "decision": triplet["selection_reason"],
+                    "processing_status": result.get("status", "not_processed"),
+                    "processing_error": result.get("error", ""),
+                    "n_measurements": result.get("n_measurements", 0),
+                    "pm_path": triplet["pm_path"],
+                    "pz_path": triplet["pz_path"],
+                    "pp_path": triplet["pp_path"],
+                },
+            )
+    (output_root / "run_parameters.json").write_text(
+        json.dumps(
+            {
+                "input_root": str(input_root),
+                "input_glob_pattern": input_glob_pattern,
+                "start_day": START_DAY,
+                "end_day": END_DAY,
+                "output_root": str(output_root),
+                "wfi_selection": WFI_SELECTION,
+                "file_version": FILE_VERSION,
+                "maximum_triplets_per_wfi": MAXIMUM_TRIPLETS_PER_WFI,
+                "star_measurement_mode": STAR_MEASUREMENT_MODE,
+                "aperture_radius_px": APERTURE_RADIUS_PX,
+                "tile_size_px": TILE_SIZE_PX,
+                "tile_step_px": TILE_STEP_PX,
+                "minimum_points_per_tile": MINIMUM_POINTS_PER_TILE,
+                "successful_triplets": len(successful),
+                "failed_triplets": len(results) - len(successful),
+                "triplet_stride": TRIPLET_STRIDE,
+                "first_triplet_per_wfi": FIRST_TRIPLET_PER_WFI,
+                "coalign_scale_factor": COALIGN_SCALE_FACTOR,
+                "identity_mode": "unique_observation_no_cross_triplet_filtering",
+                "retained_measurements": observation_offset,
+                "save_measurement_checkpoints": SAVE_MEASUREMENT_CHECKPOINTS,
+                "crota_match_tolerance_deg": CROTA_MATCH_TOLERANCE_DEG,
+                "maximum_crota_dwell_gap_s": MAXIMUM_CROTA_DWELL_GAP_S,
+                "accepted_triplets": len(accepted_triplets),
+                "rejected_triplets": len(triplets) - len(accepted_triplets),
+                "discovery": discovery_rows,
+            },
+            indent=2,
+        )
+        + "\n",
+    )
     for wfi_number in sorted({triplet["wfi"] for triplet in triplets}):
         for sequence in SEQUENCES:
-            group = [
-                result for result in successful
-                if result["wfi"] == wfi_number and result["sequence"] == sequence
-            ]
+            group = [result for result in successful if result["wfi"] == wfi_number and result["sequence"] == sequence]
             if not group:
-                print(f"WFI-{wfi_number} sequence-{sequence}: no successful triplets; no response file written")
+                print(f"WFI-{wfi_number} sequence-{sequence}: no successful triplets; no response file written")  # noqa: T201 - retain batch progress in server logs.
                 continue
             maps, rows = build_response_maps(successful, wfi_number, sequence)
             wfi_output = output_root / f"WFI-{wfi_number}" / f"sequence-{sequence}"
@@ -1236,35 +1379,43 @@ def analyze_stellar_response(
             response_path = wfi_output / "multiplicative_star_response.fits"
             if OVERWRITE_OUTPUT or not response_path.exists():
                 write_response_fits(
-                    response_path, maps, wfi_number, sequence, len(group), OVERWRITE_OUTPUT,
+                    response_path,
+                    maps,
+                    wfi_number,
+                    sequence,
+                    len(group),
+                    OVERWRITE_OUTPUT,
                 )
             with (wfi_output / "multiplicative_star_response_tiles.csv").open("w", newline="") as stream:
                 writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
                 writer.writeheader()
                 writer.writerows(rows)
             n_star_measurements = write_star_measurements(
-                wfi_output / "multiplicative_star_measurements.csv", successful, wfi_number, sequence
+                wfi_output / "multiplicative_star_measurements.csv",
+                successful,
+                wfi_number,
+                sequence,
             )
             (wfi_output / "multiplicative_star_response_summary.json").write_text(
-                json.dumps(summarize_response_maps(maps, wfi_number, sequence), indent=2) + "\n"
+                json.dumps(summarize_response_maps(maps, wfi_number, sequence), indent=2) + "\n",
             )
             save_response_plot(wfi_output / "multiplicative_star_response.png", maps, wfi_number, sequence)
             save_gain_plot(wfi_output / "multiplicative_star_gain.png", maps, wfi_number, sequence)
-            print(
+            print(  # noqa: T201 - retain batch progress in server logs.
                 f"WFI-{wfi_number} sequence-{sequence}: wrote {len(rows)} tile fits, "
-                f"{n_star_measurements} retained observations, and PNG products"
+                f"{n_star_measurements} retained observations, and PNG products",
             )
 
     return output_root
 
 
-
-def generate_tensor_calibrations(
+def generate_tensor_calibrations(  # noqa: C901 - keep the scientific stage and validation steps visible.
     response_root: str | Path,
     final_output_root: str | Path,
     wfis: tuple[int, ...] = DIRECT_WFIS,
 ) -> list[Path]:
-    """Fit positive smooth detector gains and write separate WFI/sequence products.
+    """
+    Fit positive smooth detector gains and write separate WFI/sequence products.
 
     Parameters
     ----------
@@ -1285,10 +1436,11 @@ def generate_tensor_calibrations(
     Fits log(C) = sum(c_ij T_i(eta) T_j(zeta)) using clipped stellar-count
     weights, Huber reweighting and ridge penalty lambda*(i+j)**4.
     Tile coordinates map to native pixels as (aligned + 1)/ALNSCALE - 1.
+
     """
-    DIRECT_ROOT = Path(response_root)
-    FINAL_OUTPUT_ROOT = Path(final_output_root)
-    DIRECT_WFIS = wfis
+    direct_root = Path(response_root)
+    final_output_root = Path(final_output_root)
+    direct_wfis = wfis
     if DIRECT_ETA_ORDER < 0 or DIRECT_ZETA_ORDER < 0:
         raise ValueError("Chebyshev orders must be non-negative")
     if DIRECT_TENSOR_RIDGE < 0:
@@ -1300,40 +1452,25 @@ def generate_tensor_calibrations(
     if DIRECT_WEIGHT_LIMITS[0] <= 0 or DIRECT_WEIGHT_LIMITS[1] < DIRECT_WEIGHT_LIMITS[0]:
         raise ValueError("DIRECT_WEIGHT_LIMITS must be positive and increasing")
 
-
     calibration_time = datetime.now(UTC).replace(microsecond=0)
     written_paths = []
 
     # This ordering is deliberate: WFI-1 seq-1, WFI-1 seq-2, WFI-2 seq-1, ...
-    input_groups = [
-        (wfi, sequence)
-        for wfi in DIRECT_WFIS
-        for sequence in DIRECT_SEQUENCES
-    ]
+    input_groups = [(wfi, sequence) for wfi in direct_wfis for sequence in DIRECT_SEQUENCES]
 
     # Validate the complete set before writing any calibration products.
     for wfi, sequence in input_groups:
-        input_path = (
-            DIRECT_ROOT
-            / f"WFI-{wfi}"
-            / f"sequence-{sequence}"
-            / DIRECT_INPUT_FILENAME
-        )
+        input_path = direct_root / f"WFI-{wfi}" / f"sequence-{sequence}" / DIRECT_INPUT_FILENAME
         if not input_path.is_file():
             raise FileNotFoundError(input_path)
 
-    FINAL_OUTPUT_ROOT.mkdir(parents=True, exist_ok=True)
-
+    final_output_root.mkdir(parents=True, exist_ok=True)
 
     for group_number, (wfi, sequence) in enumerate(
-        tqdm(input_groups, desc="Tensor calibrations", unit="response"), start=1
+        tqdm(input_groups, desc="Tensor calibrations", unit="response"),
+        start=1,
     ):
-        input_path = (
-            DIRECT_ROOT
-            / f"WFI-{wfi}"
-            / f"sequence-{sequence}"
-            / DIRECT_INPUT_FILENAME
-        )
+        input_path = direct_root / f"WFI-{wfi}" / f"sequence-{sequence}" / DIRECT_INPUT_FILENAME
 
         with fits.open(input_path, memmap=True) as source:
             required_hdus = (
@@ -1349,7 +1486,9 @@ def generate_tensor_calibrations(
                 raise KeyError(f"{input_path}: missing both N_GAIN and N_POINTS")
 
             slope_data = np.array(
-                source[DIRECT_INPUT_HDU].data, dtype=np.float64, copy=True
+                source[DIRECT_INPUT_HDU].data,
+                dtype=np.float64,
+                copy=True,
             )
             gain_r = np.array(source["GAIN_R"].data, dtype=np.float64, copy=True)
             count_hdu = "N_GAIN" if "N_GAIN" in source else "N_POINTS"
@@ -1358,7 +1497,7 @@ def generate_tensor_calibrations(
             tile_y = np.array(source["TILE_Y"].data, dtype=np.float64, copy=True)
             source_header = source[0].header.copy()
             aligned_scale = float(
-                source_header.get("ALNSCALE", DIRECT_COALIGN_SCALE_FACTOR)
+                source_header.get("ALNSCALE", DIRECT_COALIGN_SCALE_FACTOR),
             )
 
         if not np.isfinite(aligned_scale) or aligned_scale <= 0:
@@ -1368,17 +1507,17 @@ def generate_tensor_calibrations(
         if slope_data.shape != (3, tile_y.size, tile_x.size):
             raise ValueError(
                 f"{input_path}: {DIRECT_INPUT_HDU} shape {slope_data.shape} is "
-                f"inconsistent with TILE_Y={tile_y.size}, TILE_X={tile_x.size}"
+                f"inconsistent with TILE_Y={tile_y.size}, TILE_X={tile_x.size}",
             )
         if gain_r.shape != slope_data.shape or n_gain.shape != slope_data.shape:
             raise ValueError(f"{input_path}: gain quality arrays have inconsistent shapes")
         if np.any(np.diff(tile_x) <= 0) or np.any(np.diff(tile_y) <= 0):
             raise ValueError(f"{input_path}: TILE_X and TILE_Y must increase monotonically")
 
-        print(
+        print(  # noqa: T201 - retain batch progress in server logs.
             f"WFI-{wfi} sequence-{sequence}: extracted {DIRECT_INPUT_HDU} "
             f"{slope_data.shape}; support={count_hdu}; "
-            f"TILE_X={tile_x.size}, TILE_Y={tile_y.size}"
+            f"TILE_X={tile_x.size}, TILE_Y={tile_y.size}",
         )
 
         center = (DIRECT_OUTPUT_SIZE - 1.0) / 2.0
@@ -1395,13 +1534,14 @@ def generate_tensor_calibrations(
             or np.max(y_native) >= DIRECT_OUTPUT_SIZE
         ):
             raise ValueError(
-                f"{input_path}: tile coordinates do not map into the native detector grid"
+                f"{input_path}: tile coordinates do not map into the native detector grid",
             )
 
         x_sample = x_native - center
         y_sample = y_native - center
         output_row, output_column = np.indices(
-            (DIRECT_OUTPUT_SIZE, DIRECT_OUTPUT_SIZE), dtype=np.float64
+            (DIRECT_OUTPUT_SIZE, DIRECT_OUTPUT_SIZE),
+            dtype=np.float64,
         )
         x_output = output_column - center
         y_output = output_row - center
@@ -1420,15 +1560,14 @@ def generate_tensor_calibrations(
                 & (channel_r >= DIRECT_MIN_GAIN_CORRELATION)
             )
             valid_fraction = float(np.mean(valid))
-            print(
+            print(  # noqa: T201 - retain batch progress in server logs.
                 f"WFI-{wfi} sequence-{sequence} {channel}: "
                 f"{np.count_nonzero(valid)}/{valid.size} quality tiles "
-                f"({valid_fraction:.1%}); aligned scale={aligned_scale}"
+                f"({valid_fraction:.1%}); aligned scale={aligned_scale}",
             )
             if valid_fraction < DIRECT_MIN_VALID_TILE_FRACTION:
                 raise ValueError(
-                    f"WFI-{wfi} sequence-{sequence} {channel}: inadequate "
-                    f"spatial coverage ({valid_fraction:.1%})"
+                    f"WFI-{wfi} sequence-{sequence} {channel}: inadequate spatial coverage ({valid_fraction:.1%})",
                 )
 
             angle = np.deg2rad(DIRECT_AXIS_ANGLE_DEG[channel])
@@ -1450,7 +1589,7 @@ def generate_tensor_calibrations(
             if n_valid < n_coefficients:
                 raise ValueError(
                     f"WFI-{wfi} sequence-{sequence} {channel}: {n_valid} valid "
-                    f"tiles cannot constrain {n_coefficients} coefficients"
+                    f"tiles cannot constrain {n_coefficients} coefficients",
                 )
 
             design = chebvander2d(
@@ -1481,13 +1620,11 @@ def generate_tensor_calibrations(
             )
             # Penalizing total degree suppresses small-scale lobes while retaining
             # a broad gradient.  The constant gain level is left unpenalized.
-            ridge_diagonal = (
-                DIRECT_TENSOR_RIDGE * np.sum(degree_pairs, axis=1, dtype=float) ** 4
-            )
+            ridge_diagonal = DIRECT_TENSOR_RIDGE * np.sum(degree_pairs, axis=1, dtype=float) ** 4
             ridge_diagonal[0] = 0.0
 
             robust_weight = np.ones(n_valid, dtype=np.float64)
-            for iteration in range(DIRECT_HUBER_ITERATIONS):
+            for _iteration in range(DIRECT_HUBER_ITERATIONS):
                 sqrt_weight = np.sqrt(base_weight * robust_weight)
                 weighted_design = design * sqrt_weight[:, None]
                 weighted_target = target * sqrt_weight
@@ -1499,41 +1636,39 @@ def generate_tensor_calibrations(
                 log_residual = target - design @ coefficients
                 residual_center = float(np.median(log_residual))
                 robust_scale = float(
-                    1.4826 * np.median(np.abs(log_residual - residual_center))
-                    + 1e-12
+                    1.4826 * np.median(np.abs(log_residual - residual_center)) + 1e-12,
                 )
                 cutoff = DIRECT_HUBER_K * robust_scale
                 absolute_residual = np.abs(log_residual - residual_center)
                 robust_weight = np.minimum(
-                    1.0, cutoff / np.maximum(absolute_residual, 1e-30)
+                    1.0,
+                    cutoff / np.maximum(absolute_residual, 1e-30),
                 )
 
             coefficient_grid = coefficients.reshape(
-                DIRECT_ETA_ORDER + 1, DIRECT_ZETA_ORDER + 1
+                DIRECT_ETA_ORDER + 1,
+                DIRECT_ZETA_ORDER + 1,
             )
             fitted_samples = np.exp(
-                chebval2d(eta_sample[valid], zeta_sample[valid], coefficient_grid)
+                chebval2d(eta_sample[valid], zeta_sample[valid], coefficient_grid),
             )
             sample_residual = observed[valid] - fitted_samples
             residual_rms = float(np.sqrt(np.mean(sample_residual**2)))
             residual_median = float(np.median(sample_residual))
             residual_mad = float(
-                np.median(np.abs(sample_residual - residual_median))
+                np.median(np.abs(sample_residual - residual_median)),
             )
 
             # chebval2d evaluates the 2048 x 2048 surface without constructing a
             # very large (N_pixel x N_coefficient) design matrix.
             gain = np.exp(chebval2d(eta_output, zeta_output, coefficient_grid))
             center_value_before_normalization = float(
-                gain[DIRECT_OUTPUT_SIZE // 2, DIRECT_OUTPUT_SIZE // 2]
+                gain[DIRECT_OUTPUT_SIZE // 2, DIRECT_OUTPUT_SIZE // 2],
             )
             if DIRECT_NORMALIZE_CENTER:
-                if (
-                    not np.isfinite(center_value_before_normalization)
-                    or center_value_before_normalization <= 0
-                ):
+                if not np.isfinite(center_value_before_normalization) or center_value_before_normalization <= 0:
                     raise RuntimeError(
-                        f"WFI-{wfi} sequence-{sequence} {channel}: invalid center gain"
+                        f"WFI-{wfi} sequence-{sequence} {channel}: invalid center gain",
                     )
                 gain /= center_value_before_normalization
                 # T_0(eta)T_0(zeta)=1, so this updates the stored model itself to
@@ -1542,17 +1677,16 @@ def generate_tensor_calibrations(
 
             if not np.all(np.isfinite(gain)) or np.min(gain) <= 0:
                 raise RuntimeError(
-                    f"WFI-{wfi} sequence-{sequence} {channel}: "
-                    "model is non-finite or non-positive"
+                    f"WFI-{wfi} sequence-{sequence} {channel}: model is non-finite or non-positive",
                 )
             gain = gain.astype(np.float32)
 
             metadata = NormalizedMetadata.load_template(f"G{channel}{wfi}", "1")
             # Sequence epochs differ by one second, preserving distinct PUNCH names
             # while the loop writes seq-1 before seq-2 for every WFI.
-            metadata["DATE-OBS"] = (
-                calibration_time + timedelta(seconds=sequence - 1)
-            ).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3]
+            metadata["DATE-OBS"] = (calibration_time + timedelta(seconds=sequence - 1)).strftime(
+                "%Y-%m-%dT%H:%M:%S.%f",
+            )[:-3]
             metadata["FILEVRSN"] = DIRECT_FILE_VERSION
             metadata["DATE"] = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3]
 
@@ -1563,7 +1697,8 @@ def generate_tensor_calibrations(
             pixel_wcs.wcs.ctype = ["PIXEL", "PIXEL"]
             cube = PUNCHCube(data=gain, wcs=pixel_wcs, meta=metadata)
             header = cube.meta.to_fits_header(
-                wcs=cube.wcs, write_celestial_wcs=False
+                wcs=cube.wcs,
+                write_celestial_wcs=False,
             )
             filename = f"{get_base_file_name(cube)}.fits"
 
@@ -1604,11 +1739,13 @@ def generate_tensor_calibrations(
             for eta_order in range(DIRECT_ETA_ORDER + 1):
                 for zeta_order in range(DIRECT_ZETA_ORDER + 1):
                     header[f"TC{eta_order}{zeta_order}"] = float(
-                        coefficient_grid[eta_order, zeta_order]
+                        coefficient_grid[eta_order, zeta_order],
                     )
 
             hdu_data = fits.ImageHDU(
-                data=cube.data, header=header, name="Primary data array"
+                data=cube.data,
+                header=header,
+                name="Primary data array",
             )
             provenance_column = fits.Column(
                 name="provenance",
@@ -1616,33 +1753,33 @@ def generate_tensor_calibrations(
                 array=np.char.array(cube.meta.provenance),
             )
             hdu_provenance = fits.BinTableHDU.from_columns(
-                fits.ColDefs([provenance_column])
+                fits.ColDefs([provenance_column]),
             )
             hdu_provenance.name = "File provenance"
 
-            output_path = FINAL_OUTPUT_ROOT / filename
+            output_path = final_output_root / filename
             fits.HDUList(
-                [fits.PrimaryHDU(), hdu_data, hdu_provenance]
+                [fits.PrimaryHDU(), hdu_data, hdu_provenance],
             ).writeto(output_path, overwrite=TENSOR_OVERWRITE_OUTPUT, checksum=True)
 
             written_paths.append(output_path)
             maximum_location = np.unravel_index(np.argmax(gain), gain.shape)
-            print(
+            print(  # noqa: T201 - retain batch progress in server logs.
                 f"WFI-{wfi} sequence-{sequence} {channel}: wrote {output_path}; "
                 f"center={gain[DIRECT_OUTPUT_SIZE // 2, DIRECT_OUTPUT_SIZE // 2]:.6f}; "
                 f"range=({np.min(gain):.6f}, {np.max(gain):.6f}); "
-                f"MAD={residual_mad:.6f}; maximum row,column={maximum_location}"
+                f"MAD={residual_mad:.6f}; maximum row,column={maximum_location}",
             )
 
         tqdm.write(
             f"{group_number} out of {len(input_groups)} response files done; "
-            f"{group_number * len(DIRECT_CHANNELS)} calibration files written"
+            f"{group_number * len(DIRECT_CHANNELS)} calibration files written",
         )
 
     return written_paths
 
 
-def generate_updated_flats(
+def generate_updated_flats(  # noqa: C901 - keep the scientific stage and validation steps visible.
     old_flat_dir: str | Path,
     gain_dir: str | Path,
     output_dir: str | Path,
@@ -1653,7 +1790,8 @@ def generate_updated_flats(
     overwrite: bool = False,
     history_text: str = "Updated current flat with corrected gains across FOV.",
 ) -> list[Path]:
-    """Multiply old flats by their matching stellar gains and write new flats.
+    """
+    Multiply old flats by their matching stellar gains and write new flats.
 
     Parameters
     ----------
@@ -1687,20 +1825,17 @@ def generate_updated_flats(
     -----
     Preserves the old flat HDUs, dtype, WCS, and masked pixels. Updates FILENAME,
     FILEVRSN, DATE, DATE-OBS, sequence provenance, and existing checksums.
+
     """
-    OLD_FLAT_DIR = Path(old_flat_dir)
-    GAIN_DIR = Path(gain_dir)
-    OUTPUT_DIR = Path(output_dir)
+    old_flat_dir = Path(old_flat_dir)
+    gain_dir = Path(gain_dir)
+    output_dir = Path(output_dir)
     wfi_number = wfis
-    DATA_HDU = "PRIMARY DATA ARRAY"
-    FILE_VERSION = file_version
-    OBSERVATION_DATE = observation_date
-    AVERAGE_SEQUENCE_GAINS = average_sequence_gains
-    OVERWRITE_OUTPUT = overwrite
-    HISTORY_TEXT = history_text
-    old_flats = sorted(OLD_FLAT_DIR.glob("*.fits"))
-    gain_all = sorted(GAIN_DIR.glob("*.fits"))
-    observation_filename_date = datetime.fromisoformat(OBSERVATION_DATE).strftime("%Y%m%d%H%M")
+    data_hdu = "PRIMARY DATA ARRAY"
+    overwrite_output = overwrite
+    old_flats = sorted(old_flat_dir.glob("*.fits"))
+    gain_all = sorted(gain_dir.glob("*.fits"))
+    observation_filename_date = datetime.fromisoformat(observation_date).strftime("%Y%m%d%H%M")
 
     # PM/PZ/PP science channels use GM/GZ/GP calibration products.
     # First identify seq-1 and seq-2 from SEQNUM rather than filename order.
@@ -1711,12 +1846,14 @@ def generate_updated_flats(
             flat_paths = [p for p in old_flats if p.name.split("_")[2] == product]
             gain_paths = [p for p in gain_all if p.name.split("_")[2] == product]
             if len(flat_paths) != 1 or len(gain_paths) != 2:
-                raise ValueError(f"{product}: expected 1 old flat and 2 gains; found {len(flat_paths)} and {len(gain_paths)}")
+                raise ValueError(
+                    f"{product}: expected 1 old flat and 2 gains; found {len(flat_paths)} and {len(gain_paths)}",
+                )
 
             flat_path = flat_paths[0]
             with fits.open(flat_path, memmap=True) as hdus:
-                flat_header = hdus[DATA_HDU].header
-                flat_shape = hdus[DATA_HDU].shape
+                flat_header = hdus[data_hdu].header
+                flat_shape = hdus[data_hdu].shape
                 flat_date_obs = str(flat_header["DATE-OBS"])
                 if str(flat_header["TYPECODE"]).strip() + str(flat_header["OBSCODE"]).strip() != product:
                     raise ValueError(f"Product mismatch: {flat_path}")
@@ -1727,12 +1864,12 @@ def generate_updated_flats(
             gain_by_sequence = {}
             for gain_path in gain_paths:
                 with fits.open(gain_path, memmap=True) as hdus:
-                    gain_header = hdus[DATA_HDU].header
+                    gain_header = hdus[data_hdu].header
                     gain_product = str(gain_header["TYPECODE"]).strip() + str(gain_header["OBSCODE"]).strip()
                     if gain_product != product:
                         raise ValueError(f"Product mismatch: {gain_path}")
-                    if hdus[DATA_HDU].shape != flat_shape:
-                        raise ValueError(f"{gain_path}: shape {hdus[DATA_HDU].shape} differs from flat {flat_shape}")
+                    if hdus[data_hdu].shape != flat_shape:
+                        raise ValueError(f"{gain_path}: shape {hdus[data_hdu].shape} differs from flat {flat_shape}")
                     sequence = int(gain_header["SEQNUM"])
                     if sequence not in (1, 2) or sequence in gain_by_sequence:
                         raise ValueError(f"{product}: invalid or duplicate sequence {sequence}")
@@ -1740,20 +1877,23 @@ def generate_updated_flats(
             if set(gain_by_sequence) != {1, 2}:
                 raise ValueError(f"{product}: expected sequence numbers 1 and 2")
             product_inputs[(wfi, channel)] = (
-                product, flat_path, flat_date_obs, gain_by_sequence
+                product,
+                flat_path,
+                flat_date_obs,
+                gain_by_sequence,
             )
 
     flat_jobs = []
-    if AVERAGE_SEQUENCE_GAINS:
+    if average_sequence_gains:
         # Original behavior: one mean-gain output for each WFI/channel.
         for wfi in wfi_number:
             for channel in CHANNELS:
                 product, flat_path, flat_date_obs, gain_by_sequence = product_inputs[(wfi, channel)]
                 gain_paths = [gain_by_sequence[1][0], gain_by_sequence[2][0]]
-                filename = flat_path.name.rsplit("_v", 1)[0] + f"_v{FILE_VERSION}.fits"
-                output_path = OUTPUT_DIR / filename
-                flat_jobs.append((product, 0, flat_path, gain_paths, output_path, OBSERVATION_DATE))
-                print(f"{product}: {flat_path.name} x mean({gain_paths[0].name}, {gain_paths[1].name})")
+                filename = flat_path.name.rsplit("_v", 1)[0] + f"_v{file_version}.fits"
+                output_path = output_dir / filename
+                flat_jobs.append((product, 0, flat_path, gain_paths, output_path, observation_date))
+                print(f"{product}: {flat_path.name} x mean({gain_paths[0].name}, {gain_paths[1].name})")  # noqa: T201 - retain batch progress in server logs.
     else:
         # Requested behavior: finish all seq-1 channels, then all seq-2 channels, per WFI.
         for wfi in wfi_number:
@@ -1762,61 +1902,53 @@ def generate_updated_flats(
                     product, flat_path, flat_date_obs, gain_by_sequence = product_inputs[(wfi, channel)]
                     gain_path, _gain_date_obs = gain_by_sequence[sequence]
                     # DATE-OBS stays at 00 seconds; filename seconds 01/02 identify the sequence.
-                    filename = (
-                        f"PUNCH_L1_{product}_{observation_filename_date}"
-                        f"{sequence:02d}_v{FILE_VERSION}.fits"
-                    )
-                    output_path = OUTPUT_DIR / filename
-                    flat_jobs.append((product, sequence, flat_path, [gain_path], output_path, OBSERVATION_DATE))
-                    print(f"{product} sequence-{sequence}: {flat_path.name} x {gain_path.name}")
+                    filename = f"PUNCH_L1_{product}_{observation_filename_date}{sequence:02d}_v{file_version}.fits"
+                    output_path = output_dir / filename
+                    flat_jobs.append((product, sequence, flat_path, [gain_path], output_path, observation_date))
+                    print(f"{product} sequence-{sequence}: {flat_path.name} x {gain_path.name}")  # noqa: T201 - retain batch progress in server logs.
 
-    for product, sequence, flat_path, gain_paths, output_path, output_date_obs in flat_jobs:
-        if output_path.resolve() in [p.resolve() for p in [flat_path] + gain_paths]:
+    for _product, _sequence, flat_path, gain_paths, output_path, _output_date_obs in flat_jobs:
+        if output_path.resolve() in [p.resolve() for p in [flat_path, *gain_paths]]:
             raise ValueError(f"Output would replace an input: {output_path}")
-        if output_path.exists() and not OVERWRITE_OUTPUT:
+        if output_path.exists() and not overwrite_output:
             raise FileExistsError(output_path)
 
-    print(f"Ready to write {len(flat_jobs)} flats to {OUTPUT_DIR}")
+    print(f"Ready to write {len(flat_jobs)} flats to {output_dir}")  # noqa: T201 - retain batch progress in server logs.
 
-
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    output_dir.mkdir(parents=True, exist_ok=True)
     written_flats = []
     for product, sequence, flat_path, gain_paths, output_path, output_date_obs in flat_jobs:
         # Copy the original HDUs so no template-only keywords or provenance HDUs appear.
         with fits.open(flat_path, memmap=False) as source:
             output_hdus = fits.HDUList([hdu.copy() for hdu in source])
         try:
-            flat_hdu = output_hdus[DATA_HDU]
+            flat_hdu = output_hdus[data_hdu]
             old_flat = np.array(flat_hdu.data, dtype=np.float64, copy=True)
             old_dtype = flat_hdu.data.dtype
 
             gain_arrays = []
             for gain_path in gain_paths:
                 with fits.open(gain_path, memmap=False) as gain_hdus:
-                    gain = np.array(gain_hdus[DATA_HDU].data, dtype=np.float64, copy=True)
+                    gain = np.array(gain_hdus[data_hdu].data, dtype=np.float64, copy=True)
                 if not np.all(np.isfinite(gain)):
                     raise ValueError(f"{product}: non-finite gain values in {gain_path}")
                 gain_arrays.append(gain)
 
-            if AVERAGE_SEQUENCE_GAINS:
-                # F_new(x,y) = F_old(x,y) [g_1(x,y) + g_2(x,y)] / 2.
-                gain_applied = np.mean(gain_arrays, axis=0)
-            else:
-                # F_new,seq(x,y) = F_old(x,y) g_seq(x,y).
-                gain_applied = gain_arrays[0]
+            # F_new = F_old * g_seq, or F_old * mean(g_1, g_2) in average mode.
+            gain_applied = np.mean(gain_arrays, axis=0) if average_sequence_gains else gain_arrays[0]
             new_flat = (old_flat * gain_applied).astype(old_dtype)
             flat_hdu.data = new_flat
 
             # These existing FITS fields are simple strings. Updating them
             # directly preserves every other old-flat metadata/WCS card.
-            flat_hdu.header["FILEVRSN"] = FILE_VERSION
+            flat_hdu.header["FILEVRSN"] = file_version
             flat_hdu.header["FILENAME"] = output_path.name
             flat_hdu.header["DATE"] = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S")
             flat_hdu.header["DATE-OBS"] = output_date_obs
-            flat_hdu.header["GAINMODE"] = "AVERAGE" if AVERAGE_SEQUENCE_GAINS else "SEQUENCE"
+            flat_hdu.header["GAINMODE"] = "AVERAGE" if average_sequence_gains else "SEQUENCE"
             flat_hdu.header["SEQNUM"] = sequence
             flat_hdu.header["NGAINS"] = len(gain_paths)
-            flat_hdu.header.add_history(HISTORY_TEXT)
+            flat_hdu.header.add_history(history_text)
             for gain_path in gain_paths:
                 flat_hdu.header.add_history(f"Applied gain: {gain_path}")
 
@@ -1828,14 +1960,16 @@ def generate_updated_flats(
                     hdu.add_checksum()
                 elif "DATASUM" in hdu.header:
                     hdu.add_datasum()
-            output_hdus.writeto(output_path, overwrite=OVERWRITE_OUTPUT)
+            output_hdus.writeto(output_path, overwrite=overwrite_output)
             written_flats.append(output_path)
-            sequence_text = "mean" if AVERAGE_SEQUENCE_GAINS else f"sequence-{sequence}"
-            print(f"{product} {sequence_text}: wrote {output_path.name}; shape={new_flat.shape}, dtype={new_flat.dtype}")
+            sequence_text = "mean" if average_sequence_gains else f"sequence-{sequence}"
+            print(  # noqa: T201 - retain batch progress in server logs.
+                f"{product} {sequence_text}: wrote {output_path.name}; shape={new_flat.shape}, dtype={new_flat.dtype}",
+            )
         finally:
             output_hdus.close()
 
-    print(f"Saved {len(written_flats)} new flats to {OUTPUT_DIR}")
+    print(f"Saved {len(written_flats)} new flats to {output_dir}")  # noqa: T201 - retain batch progress in server logs.
 
     return written_flats
 
@@ -1844,12 +1978,15 @@ def main() -> list[Path]:
     """Measure stellar response, fit tensor gains, and update existing flats."""
     response_root = analyze_stellar_response(INPUT_ROOT, OUTPUT_ROOT, INPUT_GLOB_PATTERN)
     generate_tensor_calibrations(
-        response_root, OUTPUT_ROOT / "final_calibration",
+        response_root,
+        OUTPUT_ROOT / "final_calibration",
         tuple(selected_wfi_numbers(WFI_SELECTION)),
     )
 
     return generate_updated_flats(
-        OLD_FLAT_DIR, OUTPUT_ROOT / "final_calibration", OUTPUT_ROOT / "new_flats",
+        OLD_FLAT_DIR,
+        OUTPUT_ROOT / "final_calibration",
+        OUTPUT_ROOT / "new_flats",
         wfis=tuple(selected_wfi_numbers(WFI_SELECTION)),
         file_version=DIRECT_FILE_VERSION,
         observation_date=FLAT_OBSERVATION_DATE,

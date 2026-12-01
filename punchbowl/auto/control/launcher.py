@@ -361,6 +361,7 @@ def load_flow_data(pipeline_config):
                                if ',' in  flow_hosts[flow]}
     for flow_name, flow_name_after_launch in flow_names_after_launch.items():
         flow_weights[flow_name_after_launch] = flow_weights[flow_name]
+        flow_batch_size[flow_name_after_launch] = flow_batch_size[flow_name]
     return flow_weights, flow_batch_size, enabled_flows, flow_names_after_launch
 
 

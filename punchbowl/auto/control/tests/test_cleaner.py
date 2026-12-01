@@ -8,9 +8,10 @@ from prefect.logging import disable_run_logger
 from prefect.testing.utilities import prefect_test_harness
 from pytest_mock_resources import create_mysql_fixture
 
-from punchbowl.auto.control.cleaner import cleaner
+from punchbowl.auto.control.cleaner import cleaner, fail_stuck_flows, reset_stuck_launching_flows
 from punchbowl.auto.control.db import Base, File, FileRelationship, Flow
 from punchbowl.auto.control.util import load_pipeline_configuration
+from punchbowl.prefect import get_logger
 
 loop: asyncio.AbstractEventLoop
 
@@ -327,3 +328,86 @@ async def test_reset_L2(db, tmpdir, populated_tmpdir_config):
 
     relationships = db.query(FileRelationship).filter(FileRelationship.child == reset_file.file_id).all()
     assert len(relationships) == 0
+
+
+def flow_reset_session_fn(session):
+    stuck_launching_flow = Flow(flow_level="1",
+                                flow_type="level1",
+                                state="launching",
+                                creation_time=datetime.now(),
+                                launch_time=datetime.now() - timedelta(hours=2),
+                                priority=1)
+    ok_launching_flow = Flow(flow_level="1",
+                                flow_type="level1",
+                                state="launching",
+                                creation_time=datetime.now(),
+                                launch_time=datetime.now() - timedelta(hours=1),
+                                priority=1)
+    stuck_launched_flow = Flow(flow_level="1",
+                                flow_type="level1",
+                                state="launched",
+                                creation_time=datetime.now(),
+                                launch_time=datetime.now() - timedelta(hours=2),
+                                priority=1)
+    ok_launched_flow = Flow(flow_level="1",
+                                flow_type="level1",
+                                state="launched",
+                                creation_time=datetime.now(),
+                                launch_time=datetime.now() - timedelta(hours=1),
+                                priority=1)
+    stuck_running_flow = Flow(flow_level="1",
+                                flow_type="level1",
+                                state="running",
+                                creation_time=datetime.now(),
+                                launch_time=datetime.now() - timedelta(hours=2),
+                                priority=1)
+    ok_running_flow = Flow(flow_level="1",
+                                flow_type="level1",
+                                state="running",
+                                creation_time=datetime.now(),
+                                launch_time=datetime.now() - timedelta(hours=1),
+                                priority=1)
+
+    session.commit()
+
+
+    session.add_all([stuck_launching_flow, ok_launching_flow, stuck_launched_flow, ok_launched_flow, stuck_running_flow,
+                     ok_running_flow])
+
+
+flow_reset_db = create_mysql_fixture(Base, flow_reset_session_fn, session=True)
+
+def test_reset_stuck_launching_flows(flow_reset_db):
+    before = flow_reset_db.query(Flow).where(Flow.state == 'launching').all()
+    assert len(before) == 2
+    config = {'control': {'cleaner': {'reset_launching_flows_after_minutes': 70}}}
+    logger = get_logger()
+    reset_stuck_launching_flows(logger, flow_reset_db, config)
+    after = flow_reset_db.query(Flow).where(Flow.state == 'launching').all()
+    planned = flow_reset_db.query(Flow).where(Flow.state == 'planned').all()
+    assert len(after) == 1
+    assert len(planned) == 1
+
+
+def test_reset_stuck_launched_flows(flow_reset_db):
+    before = flow_reset_db.query(Flow).where(Flow.state == 'launched').all()
+    assert len(before) == 2
+    config = {'control': {'cleaner': {'fail_launched_flows_after_minutes': 70}}}
+    logger = get_logger()
+    asyncio.run(fail_stuck_flows(logger, flow_reset_db, config, state='launched', update_prefect=False))
+    after = flow_reset_db.query(Flow).where(Flow.state == 'launched').all()
+    timed_out = flow_reset_db.query(Flow).where(Flow.state == 'timed_out').all()
+    assert len(after) == 1
+    assert len(timed_out) == 1
+
+
+def test_reset_stuck_running_flows(flow_reset_db):
+    before = flow_reset_db.query(Flow).where(Flow.state == 'running').all()
+    assert len(before) == 2
+    config = {'control': {'cleaner': {'fail_running_flows_after_minutes': 70}}}
+    logger = get_logger()
+    asyncio.run(fail_stuck_flows(logger, flow_reset_db, config, state='running', update_prefect=False))
+    after = flow_reset_db.query(Flow).where(Flow.state == 'running').all()
+    timed_out = flow_reset_db.query(Flow).where(Flow.state == 'timed_out').all()
+    assert len(after) == 1
+    assert len(timed_out) == 1

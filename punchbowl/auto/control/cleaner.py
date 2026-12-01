@@ -1,6 +1,7 @@
 import os
 import asyncio
 import subprocess
+from logging import Logger
 from pathlib import Path
 from datetime import datetime, timezone, timedelta
 
@@ -16,7 +17,7 @@ from prefect.client.schemas.filters import (
 from prefect.client.schemas.objects import StateType
 from prefect.client.schemas.sorting import FlowRunSort
 from prefect.exceptions import ObjectNotFound
-from sqlalchemy.orm import aliased
+from sqlalchemy.orm import Session, aliased
 
 from punchbowl.auto.control.db import File, FileRelationship, Flow
 from punchbowl.auto.control.util import get_database_session, load_pipeline_configuration
@@ -32,6 +33,8 @@ async def cleaner(pipeline_config_path: str, session=None):
         session = get_database_session()
 
     reset_revivable_flows(logger, session, pipeline_config)
+
+    reset_stuck_launching_flows(logger, session, pipeline_config)
 
     # because flows in the launched state aren't running in Prefect yet, we don't update them there
     await fail_stuck_flows(logger, session, pipeline_config, "launched", update_prefect=False)
@@ -320,3 +323,51 @@ async def fail_stuck_flows(logger, session, pipeline_config, state, update_prefe
         session.commit()
         logger.info(f"Failed {len(stucks)} flows that have been "
                     f"in a '{state}' state for {amount_of_patience} minutes from punchpipe database")
+
+
+@task(cache_policy=NO_CACHE)
+def reset_stuck_launching_flows(logger: Logger, session: Session, pipeline_config: dict) -> None:
+    """
+    Reset flow stuck in a 'launching' state
+
+    When the launcher flow selects the flows it will launch, it changes their state to 'launching'. When the flow is
+    actually submitted to Prefect, it gets changed again to 'launched'. The 'launching' state is to "reserve" the
+    flow, in case multiple servers are running the same flow type. (If the flows were immediately put in the
+    'launched' state, rather than doing it when the flow is submitted to Prefect---which can be a couple minutes
+    later---the Server Status dashboard would show a large spike when the launcher starts). If the launcher flow
+    fails before a flow gets submitted to Prefect, the flow gets stuck in the 'launching' state. This function finds
+    those flows. Re-setting their state to 'planned' should be safe, so we do that instead of marking them as
+    'timed_out'.
+
+    Parameters
+    ----------
+    logger : Logger
+        A logger to use
+    session : Session
+        The database session
+    pipeline_config : dict
+        The pipeline configuration
+
+    """
+    amount_of_patience = pipeline_config["control"]["cleaner"].get(f"reset_launching_flows_after_minutes", -1)
+    if amount_of_patience < 0:
+        logger.warning(
+            f"There is no reset_launching_flows_after_minutes option in the config, so ending without checking.")
+        return
+
+    # First, we get the flows that are stuck. This should happen before the flows are killed, in case the flow's
+    # on_failure hook is able to change the flow state.
+    cutoff = datetime.now() - timedelta(minutes=amount_of_patience)
+    stucks = (session.query(Flow)
+              .where(Flow.state == "launching")
+              .where(Flow.launch_time < cutoff)
+              ).all()
+
+    if len(stucks):
+        for stuck in stucks:
+            stuck.state = "planned"
+            logger.info(f"Setting flow {stuck.flow_id} {stuck.flow_run_name} to 'planned'")
+
+        session.commit()
+        logger.info(f"Reset {len(stucks)} flows that have been "
+                    f"in a 'launching' state for {amount_of_patience} minutes from punchpipe database")

@@ -1,0 +1,463 @@
+root: "/mnt/archive/soc/data/"
+ql_root: "/mnt/archive/soc/data/L/"
+tlm_directory: "/mnt/archive/soc/RAW_CCSDS_DATA/"
+tlm_start_date: "2025-03-11"
+tlm_xls_path: "/home/soc/PUNCH_TLM.xls"
+# old_fileversion_to_filter_in_meta: "0j\\d" # backslashes must be escaped
+write_sha_files: true
+write_quicklooks: true
+#target_date: "2025-09-22"
+credential_name-phoenix: "mariadb-creds"
+credential_name-chimera: "chimera-creds"
+credential_name-punch200: "punch200-creds"
+parallel_writers: 4
+
+quality_check:
+  mean_low: 0
+  mean_high: 65000
+
+scheduler:
+  max_start: 700
+
+dask_cluster:
+  n_workers: 3
+  n_threads_per_worker: 1
+
+cache_layer:
+  cache_enabled: true
+  max_age_hours: 24
+  max_size_MB: 350000
+
+control:
+  launcher:
+    description: "Kick off new flows for processing."
+    max_weight_running: 100
+    max_weight_running-punch200: 600
+    max_weight_to_launch_at_once: 175
+    max_weight_to_launch_at_once-punch200: 600
+    max_flows_to_launch_at_once: 130
+    max_flows_to_launch_at_once-punch200: 500
+    max_flows_running: 300
+    max_flows_running-punch200: 500
+    launch_time_window_minutes: 3
+    skip_if_disk_percentage_above: 90
+    skip_if_cpu_usage_above: 90
+    skip_if_memory_percentage_above: 80
+    server_health_window_minutes: 3
+  health_monitor:
+    description: "Monitor the health of the pipeline."
+  cache_nanny:
+    description: "Monitors the shared memory cache"
+    schedule: "*/5 * * * *"
+  cleaner:
+    run-on: 'phoenix'
+    description: "Cleans things in the database"
+    schedule: "*/5 * * * *"
+    fail_launched_flows_after_minutes: 150
+    fail_running_flows_after_minutes: 720
+    days_to_keep_flows: 10
+    max_deletions_per_run: 1000
+
+flows:
+  level0:
+    enabled: true
+    run-on: "phoenix"
+    concurrency_limit: 1
+    priority:
+      initial: 1000
+      seconds: [ 60 ]
+      escalation: [ 1000 ]
+    schedule: "*/15 * * * *"
+    launch_weight: 10
+    options:
+      num_workers: 10
+      max_images_per_flow: 3000
+      skip_if_no_new_tlm: true
+
+  level1_early:
+    enabled: true
+    run-on: "phoenix,chimera,punch200"
+    priority:
+      initial: 1
+      seconds: [ 30 ]
+      escalation: [ 1 ]
+    schedule: "*/2 * * * *"
+    launch_weight: 1.45
+    batch_size: 2
+    #polarizations: "MZPR"
+    #observatories: "1,2,3,4"
+    #start_minute: 12
+    #stop_minute: 32
+    n_alignment_workers: 1
+    options:
+
+
+  level1_middle:
+    run-on: "chimera"
+    enabled: true
+    priority:
+      initial: 11
+      seconds: [ 30 ]
+      escalation: [ 11 ]
+    schedule: "*/2 * * * *"
+    launch_weight: .3
+    batch_size: 8
+    options:
+
+  level1_late:
+    run-on: "phoenix"
+    enabled: true
+    priority:
+      initial: 21
+      seconds: [ 30 ]
+      escalation: [ 21 ]
+    schedule: "*/2 * * * *"
+    launch_weight: .3
+    batch_size: 8
+    options:
+
+  level1_quick:
+    run-on: "phoenix"
+    enabled: true
+    priority:
+      initial: 21
+      seconds: [ 1 ]
+      escalation: [ 21]
+    schedule: "*/2 * * * *"
+    launch_weight: 0.2
+    batch_size: 4
+    no-earlier-than: "2026-11-10"
+    options:
+
+  levelq_QNN:
+    run-on: "punch200"
+    enabled: true
+    priority:
+      initial: 31
+      seconds: [1]
+      escalation: [31]
+    schedule: "*/10 * * * *"
+    launch_weight: 20
+    concurrency_limit: 1
+    n_batches_to_schedule: 2
+    only_last_n_days: 10
+    n_loaders: 2
+    n_workers: 10
+    options:
+
+  levelq_CQM:
+    run-on: "punch200"
+    enabled: true
+    priority:
+      initial: 41
+      seconds: [ 1 ]
+      escalation: [ 41 ]
+    schedule: "*/2 * * * *"
+    launch_weight: 5.3
+    options:
+
+  levelq_CFM:
+    run-on: "chimera"
+    enabled: true
+    priority:
+      initial: 51
+      seconds: [ 1 ]
+      escalation: [ 51 ]
+    schedule: "*/15 * * * *"
+    launch_weight: 18
+    concurrency_limit: 2
+    options:
+
+  levelq_CTM:
+    run-on: "phoenix"
+    enabled: true
+    priority:
+      initial: 61
+      seconds: [ 60 ]
+      escalation: [ 61 ]
+    schedule: "*/2 * * * *"
+    launch_weight: 4
+    options:
+
+  levelq_QAM:
+    run-on: "phoenix"
+    enabled: true
+    priority:
+      initial: 71
+      seconds: [ 60 ]
+      escalation: [ 71 ]
+    schedule: "*/2 * * * *"
+    launch_weight: .3
+    options:
+
+  levelq_upload:
+    run-on: "phoenix"
+    enabled: true
+    lookback_days: 2
+    priority:
+      initial: 60000005
+      seconds: [ 60 ]
+      escalation: [ 60000005 ]
+    schedule: "*/5 * * * *"
+    launch_weight: 1.0
+    options:
+
+  construct_stray_light:
+    run-on: "punch200"
+    enabled: true
+    priority:
+      initial: 1001
+      seconds: [60]
+      escalation: [1001]
+    schedule: "0/15 * * * *"
+    launch_weight: 45
+    concurrency_limit: 1
+    num_workers: 20
+    options:
+
+  construct_dynamic_stray_light:
+    run-on: "punch200"
+    enabled: true
+    priority:
+      initial: 1001
+      seconds: [60]
+      escalation: [1001]
+    schedule: "0/10 * * * *"
+    launch_weight: 25
+    concurrency_limit: 1
+    model_spacing_hours: 120
+    t0: "2025-04-25 00:00:00"
+    min_files_per_half: 1400
+    max_files_per_half: 1800
+    max_hours_per_half: 180
+    options:
+
+  level2:
+    run-on: "punch200"
+    enabled: true
+    priority:
+      initial: 111
+      seconds: [ 1 ]
+      escalation: [ 111 ]
+    schedule: "*/2 * * * *"
+    launch_weight: 4
+    ignore_missing_after_days: 3
+    options:
+
+  level2_clear:
+    run-on: "punch200"
+    enabled: true
+    priority:
+      initial: 111
+      seconds: [ 1 ]
+      escalation: [ 111 ]
+    schedule: "*/2 * * * *"
+    launch_weight: 1.4
+    ignore_missing_after_days: 3
+    batch_size: 2
+    options:
+
+  level2_PCA:
+    run-on: "punch200"
+    enabled: true
+    priority:
+      initial: 121
+      seconds: [1]
+      escalation: [121]
+    schedule: "0 0 * * *"
+    launch_weight: 30
+    concurrency_limit: 1
+    scheduling_limit: 2
+    n_batches_to_schedule: 1
+    n_loaders: 4
+    n_workers: 30
+    options:
+
+  construct_f_corona_background:
+    run-on: "chimera"
+    enabled: true
+    priority:
+      initial: 1010
+      seconds: [1]
+      escalation: [1010]
+    schedule: "22 * * * *"
+    launch_weight: 20
+    concurrency_limit: 1
+    scheduling_limit: 2
+    model_spacing_hours: 96
+    t0: "2025-06-10 00:00:00"
+    clear_min_files_per_half: 800
+    clear_max_files_per_half: 1000
+    clear_max_hours_per_half: 475 # 5 days, plus margin for missing files
+    clear_file_stride: 3
+    pol_min_files_per_half: 800
+    pol_max_files_per_half: 1000
+    pol_max_hours_per_half: 475 # 5 days, plus margin for missing files
+    pol_file_stride: 3
+    nfi_min_files_per_half: 700
+    nfi_max_files_per_half: 1000
+    nfi_max_hours_per_half: 600
+    nfi_file_stride: 2
+    options:
+
+  level3_PIM:
+    run-on: "phoenix"
+    enabled: true
+    priority:
+      initial: 141
+      seconds: [1]
+      escalation: [141]
+    schedule: "*/2 * * * *"
+    launch_weight: 1.4
+    batch_size: 4
+    options:
+
+  level3_PTM:
+    run-on: "punch200"
+    enabled: true
+    priority:
+      initial: 151
+      seconds: [1]
+      escalation: [151]
+    schedule: "*/2 * * * *"
+    launch_weight: 7
+    options:
+
+  level3_PAM:
+    run-on: "phoenix"
+    enabled: true
+    priority:
+      initial: 161
+      seconds: [1]
+      escalation: [161]
+    schedule: "*/2 * * * *"
+    launch_weight: 3
+    ignore_missing_after_days: 3
+    t0: "2025-04-25 00:00:00"
+    skip_starfield: false
+    options:
+
+  level3_CIM:
+    run-on: "chimera"
+    enabled: true
+    priority:
+      initial: 141
+      seconds: [1]
+      escalation: [141]
+    schedule: "*/2 * * * *"
+    launch_weight: .4
+    batch_size: 4
+    options:
+
+  level3_NFI:
+    run-on: "punch200"
+    enabled: true
+    priority:
+      initial: 141
+      seconds: [1]
+      escalation: [141]
+    schedule: "*/2 * * * *"
+    launch_weight: 1
+    batch_size: 1
+    options:
+
+  construct_starfield_background:
+    run-on: "punch200"
+    enabled: true
+    priority:
+      initial: 1020
+      seconds: [1]
+      escalation: [1020]
+    schedule: "*/15 * * * *"
+    launch_weight: 45
+    concurrency_limit: 1
+    model_spacing_days: 7
+    t0: "2025-06-10 00:00:00"
+    target_mem_usage: 900
+    n_procs: 32
+    options:
+
+  level3_CTM:
+    run-on: "punch200"
+    enabled: true
+    priority:
+      initial: 151
+      seconds: [1]
+      escalation: [151]
+    schedule: "*/2 * * * *"
+    launch_weight: 3
+    starfield_window: 7.0
+    options:
+
+  level3_CAM:
+    run-on: "chimera"
+    enabled: true
+    priority:
+      initial: 161
+      seconds: [1]
+      escalation: [161]
+    schedule: "*/2 * * * *"
+    launch_weight: 1
+    ignore_missing_after_days: 3
+    t0: "2025-04-25 00:00:00"
+    skip_starfield: false
+    nfi_search_margin_minutes: 30
+    min_num_nfis: 3
+    max_num_nfis: 5
+    options:
+
+  level3_VAM:
+    run-on: "punch200"
+    enabled: false
+    priority:
+      initial: 171
+      seconds: [1]
+      escalation: [171]
+    schedule: "0 * * * *"
+    launch_weight: 25
+    concurrency_limit: 1
+    t0: "2025-04-25 00:00:00"
+    skip_starfield: false
+    min_file_count: 40
+    delta_t: 24
+    sparsity: 2
+    n_ofs: 151
+    ycens: [30, 40, 50, 60, 70, 80, 90]
+    rbands: [0, 1, 2, 3, 4, 5]
+    options:
+
+  movie:
+    run-on: "phoenix"
+    enabled: true
+    priority:
+      initial: 10
+      seconds: [60]
+      escalation: [1000]
+    schedule: "59 23 * * *"
+    launch_weight: 5.0
+    options:
+      ffmpeg_cmd: "/home/soc/miniforge3/bin/ffmpeg"
+
+  quicklook:
+    run-on: "phoenix"
+    enabled: true
+    priority:
+      initial: 10
+      seconds: [60]
+      escalation: [10000]
+    seconds: [60]
+    escalation: [1000]
+    schedule: "59 23 * * *"
+    launch_weight: 5.0
+    start_time: "2025-06-21T00:00:00"
+    max_wait_days: 7
+    flows_max: 30
+    expected_files:
+      L3_CAM: 45
+      L3_PAM: 45
+      L3_CTM: 180
+      L3_PTM: 360
+      LQ_QAM: 45
+      LQ_QNN: 180
+    options:
+      ffmpeg_cmd: "/home/soc/miniforge3/bin/ffmpeg"

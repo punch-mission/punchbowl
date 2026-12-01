@@ -1,0 +1,311 @@
+file_version: "0m"
+new_L0_impossible_after_days: 7
+prioritize_most_recent_n_days: 3
+nfi_wfi_divide_radius: 265
+nfi_mode: "pca"
+nfi_scale_factor: 0.4
+parallel_writers: 4
+
+plate_scale:
+  1: 0.02444444444
+  2: 0.02444444444
+  3: 0.02444444444
+  4: 0.008333333333
+
+# CCD gain for [left, right] sides of chip
+ccd_gain:
+  1: [4.93, 4.92]
+  2: [4.90, 5.04]
+  3: [4.94, 4.89]
+  4: [4.98, 4.92]
+
+quality_check:
+  mean_low: 0
+  mean_high: 65000
+
+flows:
+  level0:
+    description: "Creates Level 0 files from raw packets."
+    tags: ["L0"]
+    options:
+      retry_days: 10
+      pfw_recency_requirement: 60.0
+      xact_recency_requirement: 90.0
+    outlier_wrap_date: '2026-07-15'
+
+  level1_early:
+    description: "Creates Level 1 with preliminary stray light removal."
+    tags: ["L1"]
+    n_alignment_iterations: 50
+    options:
+
+
+  level1_middle:
+    description: "Creates Level 1 files with dynamic stray light removal."
+    tags: ["L1"]
+    options:
+
+  level1_late:
+    description: "Creates Level 1 files with final stray light removal."
+    tags: ["L1"]
+
+  level1_quick:
+    description: "Creates inputs to QuickPUNCH"
+    tags: ["L1"]
+    options:
+
+  levelq_QNN:
+    description: "Creates Level Q PCA-processed NFI files."
+    tags: [ "LQ" ]
+    batch_size_cap: 150
+    max_gap_minutes: 34
+    median_window: 5
+    zfilter_margin: 5
+    zfilter_index: 0.5
+    wait_for_files_minutes: 15
+    options:
+
+  levelq_CQM:
+    description: "Creates Level Q CQM data files."
+    tags: [ "LQ" ]
+    production_mode_cutoff_date: "2026-06-01"
+    production_mode_max_wait_hours: 36
+    trim_edges_px: 150
+    options:
+
+  levelq_CFM:
+    description: "Makes Level Q CFM files."
+    tags: [ "LQ" ]
+    model_spacing_hours: 24
+    t0: "2025-06-10 00:00:00"
+    min_files_per_half: 250
+    max_files_per_half: 600
+    max_hours_per_half: 336
+    options:
+
+  levelq_CTM:
+    description: "Creates Level Q CTM data files."
+    tags: [ "LQ" ]
+    options:
+
+  levelq_QAM:
+    description: "Creates Level Q QAM data files."
+    tags: [ "LQ" ]
+    t0: "2025-04-25 00:00:00"
+    ignore_missing_after_days: 1.5
+    options:
+
+  levelq_upload:
+    description: "Uploads Level Q files."
+    tags: [ "LQ" ]
+    options:
+
+  construct_stray_light:
+    description: "Creates Level 1 stray light model files."
+    tags: [ "L1" ]
+    model_spacing_hours: 168 # 1 week
+    t0: "2025-04-25 00:00:00"
+    clear_min_files_per_half: 750
+    clear_max_files_per_half: 900
+    clear_file_stride: 1
+    clear_max_hours_per_half: 200 # 5 days as the target, plus lots of extra time for data gaps
+    clear_neighborhood_size: 9
+    pol_min_files_per_half: 750
+    pol_max_files_per_half: 900
+    pol_file_stride: 2
+    pol_max_hours_per_half: 200 # 5 days as the target, plus lots of extra time for data gaps
+    pol_neighborhood_size: 9
+    options:
+
+  construct_dynamic_stray_light:
+    description: "Creates Level 1 dynamic stray light model files."
+    tags: [ "L1" ]
+    model_spacing_hours: 120
+    t0: "2025-04-25 00:00:00"
+    min_files_per_half: 1400
+    max_files_per_half: 1800
+    max_hours_per_half: 180
+    options:
+
+  level2:
+    description: "Creates Level 2 files."
+    tags: [ "L2" ]
+    trim_edges_px: 0
+    accepted_phases: "5,6,7"
+    options:
+
+  level2_clear:
+    description: "Creates Level 2 clear files."
+    tags: [ "L2" ]
+    trim_edges_px: 0
+    options:
+
+  level2_PCA:
+    description: "Creates Level 2 PCA-processed NFI files."
+    tags: [ "L3" ]
+    pca_batch_size: 2800
+    window_size_days: 50
+    options:
+
+  construct_f_corona_background:
+    description: "Creates Level 3 f corona model files."
+    tags: [ "L3" ]
+    model_spacing_hours: 96
+    t0: "2025-06-10 00:00:00"
+    clear_min_files_per_half: 800
+    clear_max_files_per_half: 1000
+    clear_max_hours_per_half: 475 # 5 days, plus margin for missing files
+    clear_file_stride: 3
+    pol_min_files_per_half: 800
+    pol_max_files_per_half: 1000
+    pol_max_hours_per_half: 475 # 5 days, plus margin for missing files
+    pol_file_stride: 3
+    nfi_min_files_per_half: 700
+    nfi_max_files_per_half: 1000
+    nfi_max_hours_per_half: 600
+    nfi_file_stride: 2
+    options:
+
+  level3_PIM:
+    description: "Creates Level 3 PIM files."
+    tags: [ "L3" ]
+    options:
+
+  level3_PTM:
+    description: "Creates Level 3 PTM files."
+    tags: [ "L3" ]
+    starfield_window: 7.0
+    options:
+
+  level3_PAM:
+    description: "Creates Level 3 PAM files."
+    tags: [ "L3" ]
+    t0: "2025-04-25 00:00:00"
+    skip_starfield: false
+    options:
+
+  level3_CIM:
+    description: "Creates Level 3 CIM files."
+    tags: [ "L3" ]
+    options:
+
+  level3_NFI:
+    description: "Creates Level 3 NFI files."
+    tags: [ "L3" ]
+    inner_radius: 80
+    options:
+
+  construct_starfield_background:
+    description: "Creates Level 3 starfield files."
+    tags: [ "L3" ]
+    model_spacing_days: 7
+    t0: "2025-06-10 00:00:00"
+    clear_before_min_files: 350
+    clear_after_min_files: 350
+    clear_before_max_files: 400
+    clear_after_max_files: 400
+    pol_before_min_files: 350
+    pol_after_min_files: 350
+    pol_before_max_files: 400
+    pol_after_max_files: 400
+    days_before: 35
+    days_after: 35
+    clear_image_cadence: 15
+    pol_image_cadence: 15
+    map_scale: 0.02
+    options:
+
+  level3_CTM:
+    description: "Creates Level 3 CTM files."
+    tags: [ "L3" ]
+    starfield_window: 7.0
+    options:
+
+  level3_CAM:
+    description: "Creates Level 3 CAM files."
+    tags: [ "L3" ]
+    t0: "2025-04-25 00:00:00"
+    skip_starfield: false
+    nfi_search_margin_minutes: 30
+    min_num_nfis: 3
+    max_num_nfis: 5
+    options:
+
+  level3_VAM:
+    description: "Velocity tracking code"
+    tags: ["L3"]
+    t0: "2025-04-25 00:00:00"
+    skip_starfield: false
+    min_file_count: 40
+    delta_t: 24
+    sparsity: 2
+    n_ofs: 151
+    ycens: [30, 40, 50, 60, 70, 80, 90]
+    rbands: [0, 1, 2, 3, 4, 5]
+    options:
+
+  movie:
+    description: "Creates quicklook movies."
+    tags: [ "movie" ]
+    options:
+
+  quicklook:
+    description: "Creates quicklook movies and images."
+    tags: [ "quicklook" ]
+    start_time: "2025-06-21T00:00:00"
+    max_wait_days: 7
+    flows_max: 30
+    expected_files:
+      L3_CAM: 45
+      L3_PAM: 45
+      L3_CTM: 180
+      L3_PTM: 360
+      LQ_QAM: 45
+      LQ_QNN: 180
+    options:
+
+
+# Scaling vmin/vmax factors for [WFI, NFI]
+quicklook_scaling:
+  '0':
+    default: [[100, 800], [300, 1100]]
+    DK: [[0,40], [0,40]]
+    CR: [[100, 800], [300, 1100]]
+    PM: [[100, 650], [300, 1100]]
+    PZ: [[100, 650], [300, 1100]]
+    PP: [[100, 650], [300, 1100]]
+  'H':
+    default: [[100, 800], [300, 1100]]
+    CR: [[100, 800], [300, 1100]]
+    PM: [[100, 650], [300, 1100]]
+    PZ: [[100, 650], [300, 1100]]
+    PP: [[100, 650], [300, 1100]]
+  '1':
+    default: [[1e-14, 1e-12], [1e-12, 1e-10]]
+    CR: [[1e-14, 1e-12], [1e-12, 1e-10]]
+    PM: [[1e-14, 1e-12], [1e-12, 1e-10]]
+    PZ: [[1e-14, 1e-12], [1e-12, 1e-10]]
+    PP: [[1e-14, 1e-12], [1e-12, 1e-10]]
+  '2':
+    default: [[1e-14, 1e-12], [1e-12, 1e-10]]
+    PT: [[1e-14, 1e-12], [1e-12, 1e-10]]
+    PN: [[1e-14, 1e-12], [1e-12, 1e-10]]
+    CT: [[1e-14, 1e-12], [1e-12, 1e-10]]
+    CN: [[1e-14, 1e-12], [1e-12, 1e-10]]
+  '3':
+    default: [[1e-14, 1e-12], [1e-12, 1e-10]]
+    PF: [[1e-14, 1e-12], [1e-12, 1e-10]]
+    CF: [[1e-14, 1e-12], [1e-12, 1e-10]]
+    CT: [[1e-14, 1e-12], [1e-12, 1e-10]]
+    PT: [[1e-14, 1e-12], [1e-12, 1e-10]]
+    CI: [[1e-14, 1e-12], [1e-12, 1e-10]]
+    PI: [[1e-14, 1e-12], [1e-12, 1e-10]]
+    CA: [[1e-14, 1e-12], [1e-12, 1e-10]]
+    PA: [[5e-16, 5e-14], [1e-12, 1e-10]]
+  'Q':
+    default: [[1e-14, 1e-12], [1e-12, 1e-10]]
+    CF: [[1e-14, 1e-12], [1e-12, 1e-10]]
+    CQ: [[1e-14, 1e-12], [1e-12, 1e-10]]
+    CT: [[1e-14, 1e-12], [1e-12, 1e-10]]
+    QA: [[1e-14, 1e-12], [1e-12, 1e-10]]
+    QN: [[1e-14, 1e-12], [1e-12, 1e-10]]

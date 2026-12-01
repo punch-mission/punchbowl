@@ -36,7 +36,7 @@ def generate_replay_requests(start_date: datetime, end_date: datetime):
     ]
 
     # Create database session
-    session, engine = get_database_session(get_engine=True)
+    session = get_database_session()
 
     # Craft query
     from punchbowl.auto.control.db import SCI_XFI

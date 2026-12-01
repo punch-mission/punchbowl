@@ -1,0 +1,1 @@
+`load_pipeline_configuration` can now parse an `includes` section in the configuration file, pointing to additional configuration files. Those files are loaded and merged into the main configuration file.

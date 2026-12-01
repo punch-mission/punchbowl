@@ -87,11 +87,11 @@ def generate_replay_requests(start_date: datetime, end_date: datetime):
                 for reason in reasons_for_replay
             )
 
-            if is_failure:
+            if is_failure: # If packets are failing to generate L0s due to a reason that requires replays
 
-                if current_reason != previous_reason:
+                if current_reason != previous_reason: # This marks the first packet in a series of packets that failed due to a reason that requires a replay
 
-                    # Close previous failure sequence if one exists
+                    # Close previous failure sequence if there is one
                     if replay_flashblock_start is not None:
 
                         replay_flashblock_end = previous_flashblock
@@ -108,13 +108,14 @@ def generate_replay_requests(start_date: datetime, end_date: datetime):
 
             else:
 
+                # If packets are no longer failing to generate L0s for a reason that requires replays
+
                 # Close current failure sequence
                 if replay_flashblock_start is not None:
 
                     replay_flashblock_end = previous_flashblock
 
                     flash_blocks_needed = int(replay_flashblock_end) + 1 - int(replay_flashblock_start)
-
 
                     replay_requests.append(
                         f"start mops_fsw_start_fast_replay"

@@ -96,11 +96,7 @@ def generate_replay_requests(start_date: datetime, end_date: datetime):
 
                         replay_flashblock_end = previous_flashblock
 
-                        flash_blocks_needed = max(
-                            1,
-                            int(replay_flashblock_end)
-                            - int(replay_flashblock_start)
-                        )
+                        flash_blocks_needed = int(replay_flashblock_end) + 1 - int(replay_flashblock_start)
 
                         replay_requests.append(
                             f"start mops_fsw_start_fast_replay"

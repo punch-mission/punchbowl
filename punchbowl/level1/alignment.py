@@ -467,11 +467,10 @@ def solve_pointing( # noqa: C901
     guess_wcs.sip = None
 
     if distortion is not None:
-        for i in range(len(observed)):
-            dx = distortion.cpdis1.get_offset(*observed[i])
-            dy = distortion.cpdis2.get_offset(*observed[i])
-            observed[i, 0] += dx
-            observed[i, 1] += dy
+        # p4_pix2foc applies the distortion lookup tables exactly as WCS evaluation does. Calling
+        # cpdis.get_offset directly needs 1-based pixel coordinates; passing 0-based ones samples the table
+        # one pixel off (~0.01-0.035 px error).
+        observed = distortion.p4_pix2foc(observed, 0)
         if distortion.wcs.get_pv():
             pv = distortion.wcs.get_pv()[0][-1]
             guess_wcs.wcs.set_pv([(2, 1, pv)])
@@ -484,7 +483,9 @@ def solve_pointing( # noqa: C901
     catalog_stars = catalog_stars[ok_stars]
 
     if method == "matched":
-        solved_wcs, info = refine_pointing_matched(guess_wcs, catalog_stars.ra.deg, catalog_stars.dec.deg, observed)
+        # fit_mu: holding AZP mu fixed leaves a radial residual growing to ~0.1 px at the WFI field edge
+        solved_wcs, info = refine_pointing_matched(guess_wcs, catalog_stars.ra.deg, catalog_stars.dec.deg, observed,
+                                                   fit_mu=True)
         logger.info(f"Pointing refined with {info.n_matched} matched stars, "
                     f"residual RMS {info.rms_px:.3f} px, median |residual| {info.median_abs_px:.3f} px")
         if distortion is not None:

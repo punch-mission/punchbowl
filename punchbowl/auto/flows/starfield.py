@@ -10,7 +10,8 @@ from punchbowl.auto.control.db import File, Flow
 from punchbowl.auto.control.processor import generic_process_flow_logic
 from punchbowl.auto.control.scheduler import generic_scheduler_flow_logic
 from punchbowl.auto.control.util import batched, get_database_session, load_pipeline_configuration
-from punchbowl.auto.flows.util import file_name_to_full_path, get_max_flows_to_schedule
+from punchbowl.auto.flows.util import apply_stride, file_name_to_full_path, get_max_flows_to_schedule
+from punchbowl.constants import NOMINAL_CLEAR_CADENCE_MINUTES, NOMINAL_POLARIZED_CADENCE_MINUTES
 from punchbowl.level3.stellar import generate_starfield_background
 from punchbowl.prefect import get_logger
 
@@ -57,10 +58,10 @@ def starfield_background_query_ready_files(session, pipeline_config: dict,
                           .order_by(File.date_obs.asc()).all())
     n_first_half, n_second_half = len(first_half_inputs), len(second_half_inputs)
     if image_cadence > 1:
-        random.seed(1)
         # Apply a stride that doesn't phase weirdly with where we are in a roll position
-        first_half_inputs = [random.choice(pair) for pair in batched(first_half_inputs, image_cadence)]
-        second_half_inputs = [random.choice(pair) for pair in batched(second_half_inputs, image_cadence)]
+        nominal_cadence = NOMINAL_CLEAR_CADENCE_MINUTES if data_type == 'clear' else NOMINAL_POLARIZED_CADENCE_MINUTES
+        first_half_inputs = apply_stride(first_half_inputs, image_cadence, nominal_cadence)
+        second_half_inputs = apply_stride(second_half_inputs, image_cadence, nominal_cadence)
 
     first_half_inputs = first_half_inputs[0:before_max_files]
     second_half_inputs = second_half_inputs[0:after_max_files]

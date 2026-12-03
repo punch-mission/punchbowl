@@ -48,3 +48,5 @@ class ImagePhase(IntEnum):
 
 # --- Observing sequence details ---------------------------------------------------------------------------------------
 N_ROLLS_PER_DAY = 24 * 60 // 8
+NOMINAL_CLEAR_CADENCE_MINUTES = 8
+NOMINAL_POLARIZED_CADENCE_MINUTES = 4

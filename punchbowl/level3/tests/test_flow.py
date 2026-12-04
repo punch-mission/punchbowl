@@ -203,9 +203,25 @@ def test_level3_metadata_not_empty(sample_ndcube,tmpdir,prefect_test_fixture):
     assert output[0].meta['CALFCOR2'].value not in (None, ""), "CALFCOR2 is empty"
 
     # Check if spacecraft location & environment headers are empty (error message should show value of keyword if fails)
-    spacecraft_location_keys = ["GEOD_LAT","GEOD_LON","GEOD_ALT","GEOX_OBS","GEOY_OBS","GEOZ_OBS","HGLT_OBS","HGLN_OBS","CRLT_OBS","CRLN_OBS","DSUN_OBS","HEEX_OBS",
-    "HEEY_OBS","HEEZ_OBS","HCIX_OBS","HCIY_OBS","HCIZ_OBS","HEQX_OBS","HEQY_OBS","HEQZ_OBS","GSEX_OBS", "GSEY_OBS", "GSEZ_OBS",
-    "GSEX_VOB", "GSEY_VOB", "GSEZ_VOB", "GEIX_OBS", "GEIY_OBS", "GEIZ_OBS", "GEIX_VOB", "GEIY_VOB", "GEIZ_VOB"]
+    spacecraft_location_keys = [# Geodetic coordinates lat/lon/altitude
+                                "GEOD_LAT","GEOD_LON","GEOD_ALT",
+                                # Geographic
+                                "GEOX_OBS", "GEOY_OBS", "GEOZ_OBS", #TODO: add "GEOX_VOB", "GEOY_VOB", "GEOZ_VOB" when ready
+                                # Heliographic lat/lon
+                                "HGLT_OBS", "HGLN_OBS",
+                                # Carrington lat/lon
+                                "CRLT_OBS", "CRLN_OBS",
+                                "DSUN_OBS", # dist from sun
+                                # Heliocentric Earth Ecliptic
+                                "HEEX_OBS", "HEEY_OBS", "HEEZ_OBS",
+                                # Heliocentric Inertial
+                                "HCIX_OBS", "HCIY_OBS", "HCIZ_OBS",
+                                # Heliocentric Earth Equatorial
+                                "HEQX_OBS", "HEQY_OBS", "HEQZ_OBS",
+                                # Geocentric Solar Ecliptic
+                                "GSEX_OBS", "GSEY_OBS", "GSEZ_OBS", "GSEX_VOB", "GSEY_VOB", "GSEZ_VOB",
+                                # Geocentric Earth Equatorial
+                                "GEIX_OBS", "GEIY_OBS", "GEIZ_OBS", "GEIX_VOB", "GEIY_VOB", "GEIZ_VOB"]
     for keyword in spacecraft_location_keys:
         assert output[0].meta[keyword].value not in (None, ""), f"{keyword}: {output[0].meta[keyword].value}"
 

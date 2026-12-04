@@ -98,7 +98,7 @@ def test_spacecraft_location_metadata_not_empty(sample_ndcube,tmpdir):
     "HEEY_OBS","HEEZ_OBS","HCIX_OBS","HCIY_OBS","HCIZ_OBS","HEQX_OBS","HEQY_OBS","HEQZ_OBS","GSEX_OBS", "GSEY_OBS", "GSEZ_OBS",
     "GSEX_VOB", "GSEY_VOB", "GSEZ_VOB", "GEIX_OBS", "GEIY_OBS", "GEIZ_OBS", "GEIX_VOB", "GEIY_VOB", "GEIZ_VOB"]
     for keyword in spacecraft_location_keys:
-        assert output[0].meta[keyword].value is not None and not "", f"{keyword}: {output[0].meta[keyword].value}"
+        assert output[0].meta[keyword].value not in (None, ""), f"{keyword}: {output[0].meta[keyword].value}"
     # Check Moon-related headers
     moon_headers = ["MOONDIST","MOON_X","MOON_Y"]
     for keyword in moon_headers:

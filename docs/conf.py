@@ -150,6 +150,9 @@ def copy_gallery_files(app, exception):
             (dst / rel_path.parent).mkdir(parents=True, exist_ok=True)
             shutil.copy2(mp4, dst / rel_path)
 
+os.environ.setdefault("PARFIVE_TOTAL_TIMEOUT", "120")
+os.environ.setdefault("PARFIVE_SOCK_READ_TIMEOUT", "30")
+
 sphinx_gallery_conf = {
     'filename_pattern': '^((?!skip_).)*$',
     'examples_dirs': os.path.join('..', 'examples'),

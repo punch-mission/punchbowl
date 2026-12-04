@@ -1,0 +1,1 @@
+Improves readthedocs example gallery notebook build to handle network connection issues more gracefully.

@@ -175,3 +175,8 @@ punchbowl/levelq/*/*.fits
 punchbowl/levelq/*/*.sha
 examples/*.mp4
 .vscode/
+
+# documentation build leftovers
+docs/autoapi/
+docs/sg_execution_times.rst
+docs/data/omniheader_select.csv

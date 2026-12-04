@@ -35,8 +35,28 @@ SCIENCE_LEVEL1_QUICK_INPUT_TYPE_CODES = ["XR"]
 SCIENCE_LEVEL1_QUICK_OUTPUT_TYPE_CODES = ["QR"]
 
 @task(cache_policy=NO_CACHE)
-def level1_early_query_ready_files(session, pipeline_config: dict, reference_time=None, max_n=9e99,
-                                   flow_name: str = "level1_early"):
+def level1_early_query_ready_files(session, pipeline_config: dict, reference_time=None, max_n=1e6):
+    """
+    Query for run-able L0 files (with all required calibration files).
+
+    Parameters
+    ----------
+    session : Session
+        Database session
+    pipeline_config : dict
+        Pipeline configuration dictionary
+    reference_time : datetime
+        Not used
+    max_n : float, optional
+        Maximum number of flow runs to return
+
+    Returns
+    -------
+    list[list[File]]
+        The selected input file for each flow run to be scheduled.
+
+    """
+    flow_name = "level1_early"
     logger = get_logger()
     file_types = [t for t in SCIENCE_LEVEL0_TYPE_CODES
                   if t[1] in pipeline_config['flows'][flow_name].get('polarizations', 'MZPR')]
@@ -47,34 +67,26 @@ def level1_early_query_ready_files(session, pipeline_config: dict, reference_tim
     start_minute = pipeline_config['flows'][flow_name].get('start_minute', None)
     stop_minute = pipeline_config['flows'][flow_name].get('stop_minute', None)
 
-    ready = (session.query(File).filter(File.file_type.in_(file_types))
+    ready_files_query = (session.query(File).filter(File.file_type.in_(file_types))
                                 .filter(File.state == "created")
                                 .filter(File.level == "0"))
 
     if sorted(obs) != ['1', '2', '3', '4']:
-        ready = ready.filter(File.observatory.in_(obs))
+        ready_files_query = ready_files_query.filter(File.observatory.in_(obs))
 
     if start_minute is not None:
-        ready = ready.filter(func.minute(File.date_obs) >= int(start_minute))
+        ready_files_query = ready_files_query.filter(func.minute(File.date_obs) >= int(start_minute))
     if stop_minute is not None:
-        ready = ready.filter(func.minute(File.date_obs) <= int(stop_minute))
+        ready_files_query = ready_files_query.filter(func.minute(File.date_obs) <= int(stop_minute))
 
     target_date = pipeline_config.get("target_date")
     target_date = parse_datetime_str(target_date) if target_date else None
     dt = func.abs(func.timestampdiff(text("second"), File.date_obs, target_date)) if target_date else None
     if target_date:
-        ready = ready.order_by(dt.asc())
+        ready_files_query = ready_files_query.order_by(dt.asc())
     else:
-        ready = ready.order_by(File.date_obs.desc())
-    ready = ready.all()
+        ready_files_query = ready_files_query.order_by(File.date_obs.desc())
 
-    quartic_models = get_quartic_model_paths(ready, pipeline_config, session)
-    vignetting_functions = get_vignetting_function_paths(ready, pipeline_config, session)
-    distortion_paths = get_distortion_paths(ready, pipeline_config, session)
-    psf_paths = get_psf_model_paths(ready, pipeline_config, session)
-    mask_files = get_mask_files(ready, pipeline_config, session)
-    L0_impossible_after_days = pipeline_config["new_L0_impossible_after_days"]
-    more_L0_impossible_cutoff = datetime.now() - timedelta(days=L0_impossible_after_days)
     actually_ready = []
     missing_quartic = []
     missing_vignetting = []
@@ -82,38 +94,62 @@ def level1_early_query_ready_files(session, pipeline_config: dict, reference_tim
     missing_sequence = []
     missing_distortion = []
     missing_psf = []
-    for f, quartic_model, vignetting_function, mask_file, distortion_file, psf_file in zip(
-            ready, quartic_models, vignetting_functions, mask_files, distortion_paths, psf_paths):
-        despike_neighbors = get_polarization_sequence(f, session=session)
-
-        if quartic_model is None:
-            missing_quartic.append(f)
-            continue
-        if vignetting_function[0] is None:
-            missing_vignetting.append(f)
-            continue
-        if mask_file is None:
-            missing_mask.append(f)
-            continue
-        if len(despike_neighbors) <= 2 and f.date_obs > more_L0_impossible_cutoff:
-            missing_sequence.append(f)
-            continue
-        if distortion_file is None:
-            missing_distortion.append(f)
-            continue
-        if psf_file is None:
-            missing_psf.append(f)
-            continue
-        f.distortion_path = distortion_file
-        f.psf_path = psf_file
-        # Smuggle the identified models out of this function
-        f.quartic_model = quartic_model
-        f.vignetting_functions = vignetting_function
-        f.mask_file = mask_file
-        f.despike_neighbors = despike_neighbors
-        actually_ready.append([f])
-        if len(actually_ready) >= max_n:
+    # We avoid pulling *all* the unprocessed L0s by capping the number returned by the query. Since we might not end up
+    # scheduling all of them, we loop and paginate: we query for the first N files, process those, and then if we need
+    # to schedule more we query for the next N files, and so on.
+    page = 0
+    # For one set of timings, it appears there's a flat cost of ~7 seconds to run this query, just for the DB to find
+    # and sort the records. Retrieving *all* the records takes another ~40 s, but retrieving max_n vs 10*max_n is a
+    # small difference compared to that flat cost. So let's try to over-shoot and get everything we could possibly
+    # need in the first query, and only repeat the loop and make a second query as a backup plan.
+    page_size = max_n * 10
+    while len(actually_ready) < max_n:
+        ready = ready_files_query.limit(page_size).offset(page * page_size).all()
+        if not len(ready):
+            # We've gotten through everything!
             break
+
+        quartic_models = get_quartic_model_paths(ready, pipeline_config, session)
+        vignetting_functions = get_vignetting_function_paths(ready, pipeline_config, session)
+        distortion_paths = get_distortion_paths(ready, pipeline_config, session)
+        psf_paths = get_psf_model_paths(ready, pipeline_config, session)
+        mask_files = get_mask_files(ready, pipeline_config, session)
+        L0_impossible_after_days = pipeline_config["new_L0_impossible_after_days"]
+        more_L0_impossible_cutoff = datetime.now() - timedelta(days=L0_impossible_after_days)
+
+        for f, quartic_model, vignetting_function, mask_file, distortion_file, psf_file in zip(
+                ready, quartic_models, vignetting_functions, mask_files, distortion_paths, psf_paths):
+            despike_neighbors = get_polarization_sequence(f, session=session)
+
+            if quartic_model is None:
+                missing_quartic.append(f)
+                continue
+            if vignetting_function[0] is None:
+                missing_vignetting.append(f)
+                continue
+            if mask_file is None:
+                missing_mask.append(f)
+                continue
+            if len(despike_neighbors) <= 2 and f.date_obs > more_L0_impossible_cutoff:
+                missing_sequence.append(f)
+                continue
+            if distortion_file is None:
+                missing_distortion.append(f)
+                continue
+            if psf_file is None:
+                missing_psf.append(f)
+                continue
+            f.distortion_path = distortion_file
+            f.psf_path = psf_file
+            # Smuggle the identified models out of this function
+            f.quartic_model = quartic_model
+            f.vignetting_functions = vignetting_function
+            f.mask_file = mask_file
+            f.despike_neighbors = despike_neighbors
+            actually_ready.append([f])
+            if len(actually_ready) >= max_n:
+                break
+        page += 1
     if missing_quartic:
         logger.info("Missing quartic files for " + summarize_files_missing_cal_files(missing_quartic))
     if missing_vignetting:
@@ -129,20 +165,6 @@ def level1_early_query_ready_files(session, pipeline_config: dict, reference_tim
         logger.info("Missing PSF for " + summarize_files_missing_cal_files(missing_psf))
     return actually_ready
 
-@task(cache_policy=NO_CACHE)
-def level1_early_query_ready_files_phoenix(session, pipeline_config: dict, reference_time=None, max_n=9e99):
-    return level1_early_query_ready_files(session, pipeline_config, reference_time, max_n,
-                                          flow_name='level1_early_phoenix')
-
-@task(cache_policy=NO_CACHE)
-def level1_early_query_ready_files_chimera(session, pipeline_config: dict, reference_time=None, max_n=9e99):
-    return level1_early_query_ready_files(session, pipeline_config, reference_time, max_n,
-                                          flow_name='level1_early_chimera')
-
-@task(cache_policy=NO_CACHE)
-def level1_early_query_ready_files_jackalope(session, pipeline_config: dict, reference_time=None, max_n=9e99):
-    return level1_early_query_ready_files(session, pipeline_config, reference_time, max_n,
-                                          flow_name='level1_early_jackalope')
 
 def get_polarization_sequence(f: File, session=None, crota_tolerance_degree=1, time_tolerance_minutes=15):
     neighbors = (session.query(File)
@@ -517,18 +539,6 @@ def level1_early_construct_flow_info(level0_files: list[File], level1_files: lis
         call_data=call_data,
     )
 
-def level1_early_construct_flow_info_phoenix(*args, **kwargs):
-    return level1_early_construct_flow_info(*args, **kwargs, flow_type="level1_early_phoenix")
-
-
-def level1_early_construct_flow_info_chimera(*args, **kwargs):
-    return level1_early_construct_flow_info(*args, **kwargs, flow_type="level1_early_chimera")
-
-
-def level1_early_construct_flow_info_jackalope(*args, **kwargs):
-    return level1_early_construct_flow_info(*args, **kwargs, flow_type="level1_early_jackalope")
-
-
 
 def level1_early_construct_file_info(level0_files: list[File], pipeline_config: dict, reference_time=None) -> list[File]:
     files = []
@@ -559,38 +569,6 @@ def level1_early_scheduler_flow(pipeline_config_path=None, session=None, referen
         session=session,
     )
 
-@flow
-def level1_early_phoenix_scheduler_flow(pipeline_config_path=None, session=None, reference_time=None):
-    generic_scheduler_flow_logic(
-        level1_early_query_ready_files_phoenix,
-        level1_early_construct_file_info,
-        level1_early_construct_flow_info_phoenix,
-        pipeline_config_path,
-        reference_time=reference_time,
-        session=session,
-    )
-
-@flow
-def level1_early_chimera_scheduler_flow(pipeline_config_path=None, session=None, reference_time=None):
-    generic_scheduler_flow_logic(
-        level1_early_query_ready_files_chimera,
-        level1_early_construct_file_info,
-        level1_early_construct_flow_info_chimera,
-        pipeline_config_path,
-        reference_time=reference_time,
-        session=session,
-    )
-
-@flow
-def level1_early_jackalope_scheduler_flow(pipeline_config_path=None, session=None, reference_time=None):
-    generic_scheduler_flow_logic(
-        level1_early_query_ready_files_jackalope,
-        level1_early_construct_file_info,
-        level1_early_construct_flow_info_jackalope,
-        pipeline_config_path,
-        reference_time=reference_time,
-        session=session,
-    )
 
 def level1_early_call_data_processor(call_data: dict, pipeline_config, session=None) -> dict:
     for key in ["input_data", "quartic_coefficient_path", "vignetting_function_path",
@@ -626,20 +604,6 @@ def level1_early_process_flow(flow_id: int | list[int], pipeline_config_path=Non
     generic_process_flow_logic(flow_id, level1_early_core_flow, pipeline_config_path, session=session,
                                call_data_processor=level1_early_call_data_processor)
 
-@flow
-def level1_early_phoenix_process_flow(flow_id: int | list[int], pipeline_config_path=None, session=None):
-    generic_process_flow_logic(flow_id, level1_early_core_flow, pipeline_config_path, session=session,
-                               call_data_processor=level1_early_call_data_processor)
-
-@flow
-def level1_early_chimera_process_flow(flow_id: int | list[int], pipeline_config_path=None, session=None):
-    generic_process_flow_logic(flow_id, level1_early_core_flow, pipeline_config_path, session=session,
-                               call_data_processor=level1_early_call_data_processor)
-
-@flow
-def level1_early_jackalope_process_flow(flow_id: int | list[int], pipeline_config_path=None, session=None):
-    generic_process_flow_logic(flow_id, level1_early_core_flow, pipeline_config_path, session=session,
-                               call_data_processor=level1_early_call_data_processor)
 
 @task(cache_policy=NO_CACHE)
 def level1_middle_query_ready_files(session, pipeline_config: dict, reference_time=None, max_n=9e99):

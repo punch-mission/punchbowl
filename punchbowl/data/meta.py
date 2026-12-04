@@ -897,14 +897,20 @@ def set_spacecraft_location_to_earth(input_data: PUNCHCube) -> PUNCHCube:
     """Update the spacecraft location metadata."""
     time_obs = input_data.meta.astropy_time
 
+    # Geodetic
     input_data.meta["GEOD_LAT"] = 0.
     input_data.meta["GEOD_LON"] = 0.
     input_data.meta["GEOD_ALT"] = 0.
-
+    # Geographic
     input_data.meta["GEOX_OBS"] = 0.
     input_data.meta["GEOY_OBS"] = 0.
     input_data.meta["GEOZ_OBS"] = 0.
 
+    input_data.meta["GEOX_VOB"] = 0.
+    input_data.meta["GEOY_VOB"] = 0.
+    input_data.meta["GEOZ_VOB"] = 0.
+
+    # Calculate Earth center from sunpy
     coord = get_earth(time_obs,include_velocity=True)
     coord.observer = "earth"
 

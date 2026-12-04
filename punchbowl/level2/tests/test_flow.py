@@ -97,7 +97,7 @@ def test_spacecraft_location_metadata_not_empty(sample_ndcube,tmpdir):
     spacecraft_location_keys = [# Geodetic coordinates lat/lon/altitude
                                 "GEOD_LAT","GEOD_LON","GEOD_ALT",
                                 # Geographic
-                                "GEOX_OBS", "GEOY_OBS", "GEOZ_OBS", #TODO: add "GEOX_VOB", "GEOY_VOB", "GEOZ_VOB" when ready
+                                "GEOX_OBS", "GEOY_OBS", "GEOZ_OBS", "GEOX_VOB", "GEOY_VOB", "GEOZ_VOB",
                                 # Heliographic lat/lon
                                 "HGLT_OBS", "HGLN_OBS",
                                 # Carrington lat/lon

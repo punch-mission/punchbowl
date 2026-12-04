@@ -102,4 +102,4 @@ def test_spacecraft_location_metadata_not_empty(sample_ndcube,tmpdir):
     # Check Moon-related headers
     moon_headers = ["MOONDIST","MOON_X","MOON_Y"]
     for keyword in moon_headers:
-        assert output[0].meta[keyword].value is not None and not "", f"{keyword}: {output[0].meta[keyword].value}"
+        assert output[0].meta[keyword].value not in (None, ""), f"{keyword}: {output[0].meta[keyword].value}"

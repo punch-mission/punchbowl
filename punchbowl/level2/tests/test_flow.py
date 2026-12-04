@@ -30,7 +30,6 @@ def test_core_flow_runs_with_filenames(sample_ndcube, tmpdir):
     assert output[0].meta["TYPECODE"].value == "PT"
 
 
-
 def test_ctm_flow_runs_with_filenames(sample_ndcube, tmpdir):
     data_list = [sample_ndcube(shape=(10, 10), code=code, level="1") for code in ["CR1", "CR2", "CR3", "CR4"]]
     paths = []
@@ -79,6 +78,7 @@ PP3,1.09194
                                   polarized=True, trim_edges_px=1, alphas_file=alphas_file)
     assert isinstance(output[0], PUNCHCube)
     assert output[0].meta["TYPECODE"].value == "PT"
+
 
 def test_spacecraft_location_metadata_not_empty(sample_ndcube,tmpdir):
     data_list = [sample_ndcube(shape=(10, 10), code=code, level="1") for code in POLARIZED_FILE_ORDER+["CR1", "CR2", "CR3", "CR4"]]

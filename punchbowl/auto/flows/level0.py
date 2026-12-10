@@ -1486,6 +1486,8 @@ def level0_core_flow(pipeline_config: dict, skip_if_no_new_tlm: bool = True, lim
     logger = get_logger()
     session = Session(engine)
 
+    flow_start_time = datetime.now(UTC)
+
     outlier_limits = []
     if limit_files is not None:
         for limit_file in limit_files:
@@ -1531,6 +1533,10 @@ def level0_core_flow(pipeline_config: dict, skip_if_no_new_tlm: bool = True, lim
 
         level0_form_images(pipeline_config, defs, apid_name2num, outlier_limits, masks, session, logger,
                            processing_flow_id)
+
+        generate_replay_requests(start_date=flow_start_time, end_date=datetime.now(UTC),
+                                 output_directory=os.path.join(pipeline_config["root"], "REPLAY"),
+                                 session=session) # TODO: update output path directory to Griffin?
     session.close()
 
 def get_outlier_limits_paths(session, reference_time):

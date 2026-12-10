@@ -1209,6 +1209,7 @@ def form_single_image(spacecraft, t, defs, apid_name2num, pipeline_config, space
             packet.is_used = True
             packet.num_attempts = packet.num_attempts + 1 if packet.num_attempts is not None else 1
             packet.last_attempt = now
+            packet.last_skip_reason = None # if an image was reprocessed successfully
     session.commit()
     session.close()
     return replay_needs, not skip_image, skip_reason

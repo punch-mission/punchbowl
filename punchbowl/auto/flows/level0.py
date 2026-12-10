@@ -1476,8 +1476,6 @@ def generate_replay_requests(
                     file.write("\n".join(replay_requests))
                     file.write("\n")
 
-                print(f"Generated {filename} with {len(replay_requests)} replay requests.")
-
     finally:
         if owns_session:
             session.close()

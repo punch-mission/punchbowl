@@ -1,5 +1,6 @@
 import io
 import os
+import re
 import json
 import base64
 import hashlib
@@ -61,7 +62,7 @@ from punchbowl.auto.control.db import (
 )
 from punchbowl.auto.control.util import load_pipeline_configuration
 from punchbowl.auto.flows.util import file_name_to_full_path
-from punchbowl.constants import ImagePhase
+from punchbowl.constants import SPACECRAFT_ID_HEX, ImagePhase
 from punchbowl.data import NormalizedMetadata, get_base_file_name, punch_io, write_ndcube_to_fits
 from punchbowl.data.punchcube import PUNCHCube
 from punchbowl.data.wcs import calculate_helio_wcs_from_celestial, calculate_pc_matrix
@@ -1208,6 +1209,7 @@ def form_single_image(spacecraft, t, defs, apid_name2num, pipeline_config, space
             packet.is_used = True
             packet.num_attempts = packet.num_attempts + 1 if packet.num_attempts is not None else 1
             packet.last_attempt = now
+            packet.last_skip_reason = None # if an image was reprocessed successfully
     session.commit()
     session.close()
     return replay_needs, not skip_image, skip_reason
@@ -1336,11 +1338,156 @@ def level0_form_images(pipeline_config, defs, apid_name2num, outlier_limits, mas
             new_table.to_csv(df_path, index=False)
     session.close()
 
+def generate_replay_requests(
+    start_date: datetime,
+    end_date: datetime,
+    output_directory: str,
+    session=None,
+):
+
+    reasons_for_replay = [
+        r"Waiting for replay",
+        r"^Image decoding failed charls_jpegls_decoder.*",
+    ]
+
+    # use the called session if it exists, otherwise create one
+    owns_session = session is None
+    if owns_session:
+        session = Session(engine)
+
+    try:
+        # querying by last_attempt includes old images that are attempting reprocessing
+        rows = (
+            session.query(SCI_XFI)
+            .where(SCI_XFI.last_attempt >= start_date)
+            .where(SCI_XFI.last_attempt <= end_date)
+            .order_by(SCI_XFI.spacecraft_id, SCI_XFI.timestamp)
+            .all()
+        )
+
+        packets = defaultdict(list)
+
+        for row in rows:
+            spacecraft_id = row.spacecraft_id
+
+            packets[spacecraft_id].append({
+                "flash_block": row.flash_block,
+                "spacecraft_id": row.spacecraft_id,
+                "ccsds_sequence_count": row.ccsds_sequence_count,
+                "timestamp": row.timestamp,
+                "last_skip_reason": row.last_skip_reason,
+            })
+
+        # Generate timestamp for replay request filenames
+        timestamp_now = datetime.now(UTC).strftime("%j_%H_%M")
+
+        os.makedirs(output_directory, exist_ok=True)
+
+        # Generate replay request files for each spacecraft
+        for spacecraft_id, packet_group in packets.items():
+
+            replay_requests = []
+
+            replay_flashblock_start = None
+            previous_reason = None
+            previous_flashblock = None
+
+            # Iterate through packets for this spacecraft
+            for packet in packet_group:
+
+                current_reason = packet["last_skip_reason"]
+
+                is_failure = any(
+                    re.search(reason, str(current_reason))
+                    for reason in reasons_for_replay
+                )
+
+                if is_failure: # If packets are failing to generate L0s due to a reason that requires replays
+
+                    if current_reason != previous_reason: # This marks the first packet in a series of packets that failed due to a reason that requires a replay
+
+                        # Close previous failure sequence if there is one
+                        if replay_flashblock_start is not None:
+                            replay_flashblock_end = previous_flashblock
+
+                            flash_blocks_needed = (
+                                int(replay_flashblock_end)
+                                + 1
+                                - int(replay_flashblock_start)
+                            )
+
+                            replay_requests.append(
+                                "start mops_fsw_start_fast_replay"
+                                f"(xfi,{replay_flashblock_start},"
+                                f"{flash_blocks_needed})"
+                            )
+
+                        # Start a new failure sequence
+                        replay_flashblock_start = packet["flash_block"]
+
+                else:
+
+                    # If packets are no longer failing to generate L0s for a reason that requires replays
+
+                    # Close current failure sequence
+                    if replay_flashblock_start is not None:
+                        replay_flashblock_end = previous_flashblock
+
+                        flash_blocks_needed = (
+                            int(replay_flashblock_end)
+                            + 1
+                            - int(replay_flashblock_start)
+                        )
+
+                        replay_requests.append(
+                            "start mops_fsw_start_fast_replay"
+                            f"(xfi,{replay_flashblock_start},"
+                            f"{flash_blocks_needed})"
+                        )
+
+                        replay_flashblock_start = None
+
+                previous_reason = current_reason
+                previous_flashblock = packet["flash_block"]
+
+            # Close a failure sequence that reaches the final packet.
+            if replay_flashblock_start is not None:
+                replay_flashblock_end = packet_group[-1]["flash_block"]
+
+                flash_blocks_needed = (
+                    int(replay_flashblock_end)
+                    + 1
+                    - int(replay_flashblock_start)
+                )
+
+                replay_requests.append(
+                    "start mops_fsw_start_fast_replay"
+                    f"(xfi,{replay_flashblock_start},"
+                    f"{flash_blocks_needed})"
+                )
+
+            # Create spacecraft-specific output file
+            if SPACECRAFT_ID_HEX.get(spacecraft_id) is not None and len(replay_requests) > 0:
+
+                filename = f"{SPACECRAFT_ID_HEX.get(spacecraft_id)}_{timestamp_now}_ReplayRequest.txt"
+
+                filepath = os.path.join(output_directory, filename)
+
+                with open(filename, "w") as file:
+                    file.write("\n".join(replay_requests))
+                    file.write("\n")
+
+    finally:
+        if owns_session:
+            session.close()
+
 @flow(log_prints=True)
 def level0_core_flow(pipeline_config: dict, skip_if_no_new_tlm: bool = True, limit_files: list[str] = None,
                      mask_files: list[str] = None, processing_flow_id=None):
     logger = get_logger()
     session = Session(engine)
+
+    flow_start_time = datetime.now(UTC)
 
     outlier_limits = []
     if limit_files is not None:
@@ -1387,6 +1534,10 @@ def level0_core_flow(pipeline_config: dict, skip_if_no_new_tlm: bool = True, lim
 
         level0_form_images(pipeline_config, defs, apid_name2num, outlier_limits, masks, session, logger,
                            processing_flow_id)
+
+        generate_replay_requests(start_date=flow_start_time, end_date=datetime.now(UTC),
+                                 output_directory=os.path.join(pipeline_config["root"], "REPLAY"),
+                                 session=session) # TODO: update output path directory to Griffin?
     session.close()
 
 def get_outlier_limits_paths(session, reference_time):

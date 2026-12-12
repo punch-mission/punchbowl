@@ -152,7 +152,8 @@ def correct_dynamic_psf_task(
             target_psf_path = target_psf_path.src_repr()
         else:
             target_psf = regularizepsf.ArrayPSF.load(Path(target_psf_path))
-        data_object = correct_psf_per_image(data_object, target_psf)
+        # The target defines the patch grid, so the measured patches must be the target's patch size
+        data_object = correct_psf_per_image(data_object, target_psf, psf_size=target_psf.sample_shape[0])
         data_object.meta.history.add_now("LEVEL1-correct_dynamic_psf",
                                          f"Dynamic PSF corrected to {os.path.basename(target_psf_path)} target")
     else:

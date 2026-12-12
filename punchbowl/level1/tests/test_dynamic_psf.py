@@ -12,7 +12,7 @@ from punchbowl.data.punchcube import PUNCHCube
 from punchbowl.level1.dynamic_psf import correct_dynamic_psf_task
 
 IMAGE_SIZE = 512
-PSF_SIZE = 32
+PSF_SIZE = 33
 BOX = (100, 400, 100, 400)
 
 
@@ -24,7 +24,7 @@ def make_target_psf(sigma: float = 1.5) -> ArrayPSF:
         return np.exp(-(np.square(row - x0) / (2 * np.square(sigma_x))
                         + np.square(col - y0) / (2 * np.square(sigma_y))))
 
-    coords = calculate_covering((IMAGE_SIZE, IMAGE_SIZE), PSF_SIZE)
+    coords = calculate_covering((IMAGE_SIZE, IMAGE_SIZE), PSF_SIZE, sample_rate=3)
     return target.as_array_psf(coords, PSF_SIZE)
 
 
@@ -67,13 +67,19 @@ def test_correct_dynamic_psf_task_applies_saved_target(tmp_path, use_path_string
 
     target = str(target_path) if use_path_string else target_path
     with pytest.MonkeyPatch.context() as mp:
-        # use a box and PSF size suited to the small synthetic image
+        # use a box suited to the small synthetic image; the PSF size must come from the target
         from punchbowl.level1 import dynamic_psf
         original_correct = dynamic_psf.correct_psf_per_image
-        mp.setattr(dynamic_psf, "correct_psf_per_image",
-                   lambda c, t: original_correct(c, t, psf_size=PSF_SIZE, box=BOX))
+        received_sizes = []
+
+        def correct_with_small_box(c, t, psf_size):
+            received_sizes.append(psf_size)
+            return original_correct(c, t, psf_size=psf_size, box=BOX)
+
+        mp.setattr(dynamic_psf, "correct_psf_per_image", correct_with_small_box)
         result = correct_dynamic_psf_task.fn(cube, target)
 
+    assert received_sizes == [PSF_SIZE]
     assert result.data.shape == original.shape
     assert np.all(np.isfinite(result.data))
     assert not np.array_equal(result.data, original)

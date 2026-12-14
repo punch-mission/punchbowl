@@ -1473,7 +1473,7 @@ def generate_replay_requests(
 
                 filepath = os.path.join(output_directory, filename)
 
-                with open(filename, "w") as file:
+                with open(filepath, "w") as file:
                     file.write("\n".join(replay_requests))
                     file.write("\n")
 
@@ -1536,8 +1536,8 @@ def level0_core_flow(pipeline_config: dict, skip_if_no_new_tlm: bool = True, lim
                            processing_flow_id)
 
         generate_replay_requests(start_date=flow_start_time, end_date=datetime.now(UTC),
-                                 output_directory=os.path.join(pipeline_config["root"], "REPLAY"),
-                                 session=session) # TODO: update output path directory to Griffin?
+                                 output_directory=os.path.join(pipeline_config["root"], "replay_requests"),
+                                 session=session)
     session.close()
 
 def get_outlier_limits_paths(session, reference_time):

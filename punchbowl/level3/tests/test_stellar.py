@@ -7,6 +7,7 @@ from astropy.wcs import WCS
 from remove_starfield import ImageHolder
 
 from punchbowl.data import punch_io
+from punchbowl.data.punch_io import write_ndcube_to_fits
 from punchbowl.data.punchcube import PUNCHCube
 from punchbowl.data.tests.test_punch_io import sample_ndcube
 from punchbowl.exceptions import InvalidDataError
@@ -67,13 +68,27 @@ def test_PUNCHImageProcessor_corrupted():
     assert data is None
 
 
-def test_generate_starfield_background():
+def test_generate_starfield_background_clear():
     filenames = [SAMPLE_FITS_PATH_CORRUPTED, SAMPLE_FITS_PATH_VALID, SAMPLE_FITS_PATH_CORRUPTED, SAMPLE_FITS_PATH_VALID]
     starfield_model = generate_starfield_background.fn(filenames=filenames,
                                                        map_scale = 0.1,
                                                        target_mem_usage=1,
                                                        n_procs=1)[0]
     assert isinstance(starfield_model, PUNCHCube)
+    assert starfield_model.data.ndim == 2
+
+
+def test_generate_starfield_background_polarized(sample_ndcube, tmpdir):
+    cube = sample_ndcube((3,256,256), code="PIM", level="3")
+    outpath = os.path.join(tmpdir, "sample_PIM.fits")
+    write_ndcube_to_fits(cube, filename=outpath, overwrite=True, write_hash=False)
+    starfield_model = generate_starfield_background.fn(filenames=[outpath, outpath, outpath],
+                                                       map_scale = 0.1,
+                                                       target_mem_usage=1,
+                                                       n_procs=1,
+                                                       is_polarized=True)[0]
+    assert isinstance(starfield_model, PUNCHCube)
+    assert starfield_model.data.ndim == 3
 
 
 def test_solar_celestial_metadata_handling(sample_ndcube):

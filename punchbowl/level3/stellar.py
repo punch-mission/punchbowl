@@ -22,6 +22,7 @@ from solpolpy.util import solnorth_from_wcs
 from punchbowl.data import NormalizedMetadata, load_ndcube_from_fits, write_ndcube_to_fits
 from punchbowl.data.punchcube import PUNCHCube
 from punchbowl.data.wcs import calculate_helio_wcs_from_celestial, celestial_north_from_wcs
+from punchbowl.exceptions import InvalidDataError
 from punchbowl.prefect import get_logger, punch_flow, punch_task
 from punchbowl.util import average_datetime, interpolate_data
 
@@ -124,10 +125,16 @@ class PUNCHImageProcessor(ImageProcessor):
         self.apply_mask = apply_mask
         self.key = key
 
-    def load_image(self, filename: str) -> ImageHolder:
-        """Load an image."""
-        cube = load_ndcube_from_fits(filename, key=self.key, include_provenance=False, include_uncertainty=False,
-                                     dtype=np.float32)
+    def load_image(self, filename: str) -> ImageHolder | None:
+        """Load an image, returning None for invalid data."""
+        try:
+            cube = load_ndcube_from_fits(filename,
+                                         key=self.key,
+                                         include_provenance=False,
+                                         include_uncertainty=False,
+                                         dtype=np.float32)
+        except InvalidDataError:
+            return None
 
         if self.apply_mask:
             mask = cube.data == 0

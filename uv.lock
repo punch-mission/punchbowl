@@ -4410,7 +4410,7 @@ requires-dist = [
     { name = "punchbowl", extras = ["super-user"], marker = "extra == 'all'" },
     { name = "python-dateutil", specifier = ">=2.8.0,<=2.9.0" },
     { name = "regularizepsf", specifier = "==1.2.1" },
-    { name = "remove-starfield", marker = "extra == 'super-user'", specifier = "==0.1.1" },
+    { name = "remove-starfield", marker = "extra == 'super-user'", specifier = "==0.1.2" },
     { name = "reproject", marker = "extra == 'super-user'", specifier = ">=0.20.0,<=0.21.0" },
     { name = "requests", specifier = ">=2.30.0,<=2.34.2" },
     { name = "scikit-image", marker = "extra == 'super-user'", specifier = ">=0.25.2,<=0.26.0" },
@@ -5234,7 +5234,7 @@ sdist = { url = "https://files.pythonhosted.org/packages/45/d9/da73c93cd24aef12f
 
 [[package]]
 name = "remove-starfield"
-version = "0.1.1"
+version = "0.1.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "astropy" },
@@ -5246,9 +5246,9 @@ dependencies = [
     { name = "scipy" },
     { name = "tqdm" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/f5/66/c7e91b0e788246f6f402b89bfc34db5998e42ebd0b5932df66870f663081/remove_starfield-0.1.1.tar.gz", hash = "sha256:2d5752fac7fab69bdf9627254537e7638c5e2553284de9fe3f04c34f90214d63", size = 43769, upload-time = "2026-07-02T22:32:33.629Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/3f/5e/6070b1e7eb7c7ad67f21c038fc90ae96e972d1cfdce41ba403ca736abaaa/remove_starfield-0.1.2.tar.gz", hash = "sha256:8fda6c7835a46b7d691d1ce7bc3dd458f26412210b4ae80d30a759b150b9a1fd", size = 44178, upload-time = "2026-12-15T19:34:55.507Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/0f/3e/96b4d677cab6f3c10e6e20648a0164beaa119d5102d7feaf7e732c0f0847/remove_starfield-0.1.1-py3-none-any.whl", hash = "sha256:84f4819057347ea0ed3a2d5565d44481083a4a6f75a88a10af13617bac7562d3", size = 49786, upload-time = "2026-07-02T22:32:32.185Z" },
+    { url = "https://files.pythonhosted.org/packages/5a/21/274eef3c567fedf110026b38a2f7704d28cdc08ff3d43d2212ffa244297c/remove_starfield-0.1.2-py3-none-any.whl", hash = "sha256:1737abadabc4af19aea6896eceb0b743690a85dbcfe4dc463a5a44115521eec3", size = 49791, upload-time = "2026-12-15T19:34:54.339Z" },
 ]
 
 [[package]]

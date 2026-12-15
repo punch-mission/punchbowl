@@ -178,3 +178,8 @@ examples/*.mp4
 alignment_comparison_results/
 alignment_comparison_results*/
 *.fits
+
+# documentation build leftovers
+docs/autoapi/
+docs/sg_execution_times.rst
+docs/data/omniheader_select.csv

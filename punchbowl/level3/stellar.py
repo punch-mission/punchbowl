@@ -126,7 +126,20 @@ class PUNCHImageProcessor(ImageProcessor):
         self.key = key
 
     def load_image(self, filename: str) -> ImageHolder | None:
-        """Load an image, returning None for invalid data."""
+        """
+        Load a PUNCH data into a container usable for starfield model generation.
+
+        Parameters
+        ----------
+        filename : str
+            Input filename to load
+
+        Returns
+        -------
+        ImageHolder | None
+            Loaded data in object suitable for starfield processing, or None if data is corrupted
+
+        """
         try:
             cube = load_ndcube_from_fits(filename,
                                          key=self.key,
@@ -152,7 +165,20 @@ class PUNCHImageProcessor(ImageProcessor):
 
 
 def load_wcs(filename: str) -> WCS | None:
-    """Safely load the WCS from a FITS file path, returning None if unable to do so."""
+    """
+    Safely load the WCS from a FITS file path, returning None if unable to do so.
+
+    Parameters
+    ----------
+    filename : str
+        Input filename from which to load the WCS
+
+    Returns
+    -------
+    WCS | None
+        Loaded WCS object if possible, None if not
+
+    """
     try:
         with fits.open(filename) as hdul:
             wcs = WCS(hdul[1].header, hdul, key="A")
@@ -162,9 +188,27 @@ def load_wcs(filename: str) -> WCS | None:
     except (OSError, IndexError, KeyError, ValueError):
         return None
 
-
+"""Calculate a tightly-cropped model WCS."""
 def determine_wcs(filenames: list, map_scale: float) -> WCS:
-    """Calculate a tightly-cropped model WCS."""
+    """
+    Calculate a tightly-cropped model WCS.
+
+    This samples the data to determine a minimal celestial WCS to contain the full set.
+    It ignores corrupted data, and will always include the first and last valid input file.
+
+    Parameters
+    ----------
+    filenames : list
+        Input filenames from which to calculate an enclosing WCS
+    map_scale : float
+        World coordinate to pixel ratio (CDELT) in celestial coordinates to use in the target map
+
+    Returns
+    -------
+    WCS
+        Coordinate frame of the celestial map encompassing the valid input data
+
+    """
     logger = get_logger()
     # Load a sample of WCSes and see where they fall in the sky
     wcs_sample = []

@@ -117,14 +117,16 @@ def level1_early_query_ready_files(session, pipeline_config: dict, reference_tim
         quartic_models = get_quartic_model_paths(ready, pipeline_config, session)
         vignetting_functions = get_vignetting_function_paths(ready, pipeline_config, session)
         distortion_paths = get_distortion_paths(ready, pipeline_config, session)
-        psf_paths = get_psf_model_paths(ready, pipeline_config, session)
+        static_psf_paths = get_psf_model_paths(ready, pipeline_config, session)
         dynamic_psf_target_paths = get_dynamic_psf_target_paths(ready, pipeline_config, session)
         mask_files = get_mask_files(ready, pipeline_config, session)
         L0_impossible_after_days = pipeline_config["new_L0_impossible_after_days"]
         more_L0_impossible_cutoff = datetime.now() - timedelta(days=L0_impossible_after_days)
 
-        for f, quartic_model, vignetting_function, mask_file, distortion_file, psf_file in zip(
-                ready, quartic_models, vignetting_functions, mask_files, distortion_paths, psf_paths):
+        for (f, quartic_model, vignetting_function, mask_file, distortion_file,
+             static_psf_file, dynamic_psf_target_file) in zip(
+                ready, quartic_models, vignetting_functions, mask_files, distortion_paths, static_psf_paths,
+                dynamic_psf_target_paths):
             despike_neighbors = get_polarization_sequence(f, session=session)
 
             if quartic_model is None:
@@ -142,7 +144,7 @@ def level1_early_query_ready_files(session, pipeline_config: dict, reference_tim
             if distortion_file is None:
                 missing_distortion.append(f)
                 continue
-            if psf_file is None:
+            if static_psf_file is None:
                 missing_psf.append(f)
                 continue
             if dynamic_psf_target_file is None:
@@ -151,7 +153,7 @@ def level1_early_query_ready_files(session, pipeline_config: dict, reference_tim
 
             # Smuggle the identified models out of this function
             f.distortion_path = distortion_file
-            f.psf_path = psf_file
+            f.psf_path = static_psf_file
             f.dynamic_psf_target_path = dynamic_psf_target_file
             f.quartic_model = quartic_model
             f.vignetting_functions = vignetting_function
@@ -173,7 +175,7 @@ def level1_early_query_ready_files(session, pipeline_config: dict, reference_tim
     if missing_distortion:
         logger.info("Missing distortion for " + summarize_files_missing_cal_files(missing_distortion))
     if missing_psf:
-        logger.info("Missing PSF for " + summarize_files_missing_cal_files(missing_psf))
+        logger.info("Missing static PSF for " + summarize_files_missing_cal_files(missing_psf))
     if missing_dynamic_psf_target:
         logger.info("Missing dynamic PSF target for "
                     + summarize_files_missing_cal_files(missing_dynamic_psf_target))

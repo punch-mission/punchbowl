@@ -68,7 +68,7 @@ def test_PUNCHImageProcessor_corrupted():
 
 
 def test_generate_starfield_background():
-    filenames = [SAMPLE_FITS_PATH_VALID, SAMPLE_FITS_PATH_VALID, SAMPLE_FITS_PATH_VALID, SAMPLE_FITS_PATH_VALID]
+    filenames = [SAMPLE_FITS_PATH_CORRUPTED, SAMPLE_FITS_PATH_VALID, SAMPLE_FITS_PATH_CORRUPTED, SAMPLE_FITS_PATH_VALID]
     starfield_model = generate_starfield_background.fn(filenames=filenames,
                                                        map_scale = 0.1,
                                                        target_mem_usage=1,

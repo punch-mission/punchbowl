@@ -269,6 +269,27 @@ class LoggingProgressIndicator:
         self.logger.info(f"{self.description} complete")
 
 
+def load_dateobs(filename: str) -> str | None:
+    """
+    Safely load the WCS from a FITS file path, returning None if unable to do so.
+
+    Parameters
+    ----------
+    filename : str
+        Input filename from which to load the dateobs metadata
+
+    Returns
+    -------
+    str | None
+        Loaded dateobs string if possible, None if not
+
+    """
+    try:
+        return getheader(filename, 1)["DATE-OBS"]
+    except (OSError, IndexError, KeyError, ValueError):
+        return None
+
+
 @punch_flow(log_prints=True, timeout_seconds=21_600)
 def generate_starfield_background(
         filenames: list[str],
@@ -296,7 +317,7 @@ def generate_starfield_background(
 
     starfield_wcs = determine_wcs(filenames, map_scale)
 
-    date_obses = [getheader(f, 1)["DATE-OBS"] for f in filenames]
+    date_obses = [d for f in filenames if (d := load_dateobs(f)) is not None]
     times = [datetime.fromisoformat(d) for d in date_obses]
 
     meta = NormalizedMetadata.load_template("PSM" if is_polarized else "CSM", "3")

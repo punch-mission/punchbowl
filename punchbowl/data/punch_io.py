@@ -447,7 +447,7 @@ def load_ndcube_from_fits(path: str | Path, key: str = " ", include_provenance: 
                     meta._provenance = hdul[-1].data["provenance"]  # noqa: SLF001
                 else:
                     msg = "Provenance HDU does not appear to be BinTableHDU type."
-                    raise ValueError(msg)
+                    raise ValueError(msg)  # noqa: TRY301
             if "CPDIS1A" in header:
                 # Work around a possible astropy bug, see https://github.com/astropy/astropy/issues/18914
                 del header["CPDIS1A"]
@@ -476,7 +476,7 @@ def load_ndcube_from_fits(path: str | Path, key: str = " ", include_provenance: 
             else:
                 uncertainty = None
                 mask = None
-    except (OSError) as err:
+    except (OSError, IndexError, ValueError, KeyError) as err:
         msg = f"Could not read {path}, file may be corrupted."
         raise InvalidDataError(msg) from err
 

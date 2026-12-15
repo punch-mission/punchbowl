@@ -10,7 +10,7 @@ from punchbowl.auto.control.util import get_database_session
 from punchbowl.constants import SPACECRAFT_ID_HEX
 
 
-def generate_replay_requests(start_date: datetime, end_date: datetime):
+def generate_replay_requests_standalone(start_date: datetime, end_date: datetime):
     """
     Query the punchpipe database for L0 packet failures and generate
     spacecraft-specific replay request text files.
@@ -174,4 +174,4 @@ if __name__ == "__main__":
 
     args = parser.parse_args()
 
-    generate_replay_requests(args.start, args.end)
+    generate_replay_requests_standalone(args.start, args.end)

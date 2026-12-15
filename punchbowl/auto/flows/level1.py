@@ -148,7 +148,7 @@ def level1_early_query_ready_files(session, pipeline_config: dict, reference_tim
             if dynamic_psf_target_file is None:
                 missing_dynamic_psf_target.append(f)
                 continue
-            
+
             # Smuggle the identified models out of this function
             f.distortion_path = distortion_file
             f.psf_path = psf_file

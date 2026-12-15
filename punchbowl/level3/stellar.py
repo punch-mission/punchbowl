@@ -144,20 +144,42 @@ class PUNCHImageProcessor(ImageProcessor):
         return ImageHolder(data, cube.wcs.celestial, cube.meta)
 
 
-def determine_wcs(filenames: list, map_scale: float) -> WCS:
-    """Calculate a tightly-cropped model WCS."""
-    # Load a sample of WCSes and see where they fall in the sky
-    wcs_sample = []
-    filenames = sorted(filenames)
-    # Load a sample evenly-spaced through the files, being sure to include the first and last images
-    indices = np.linspace(0, len(filenames) - 1, 150, dtype=int)
-    for i in indices:
-        path = filenames[i]
-        with fits.open(path) as hdul:
+def load_wcs(filename: str) -> WCS | None:
+    """Safely load the WCS from a FITS file path, returning None if unable to do so."""
+    try:
+        with fits.open(filename) as hdul:
             wcs = WCS(hdul[1].header, hdul, key="A")
             if hdul[1].header["NAXIS"] == 3:
                     wcs = wcs.dropaxis(2)
-            wcs_sample.append(wcs)
+            return wcs
+    except (OSError, IndexError, KeyError, ValueError):
+        return None
+
+
+def determine_wcs(filenames: list, map_scale: float) -> WCS:
+    """Calculate a tightly-cropped model WCS."""
+    logger = get_logger()
+    # Load a sample of WCSes and see where they fall in the sky
+    wcs_sample = []
+    filenames = sorted(filenames)
+
+    index_first = 0
+    while load_wcs(filenames[index_first]) is None:
+        index_first = index_first + 1
+
+    index_last = len(filenames) - 1
+    while load_wcs(filenames[index_last]) is None:
+        index_last = index_last - 1
+
+    # Load a sample evenly-spaced through the files, being sure to include the first and last valid images
+    indices = np.linspace(index_first, index_last, 150, dtype=int)
+    for i in indices:
+        path = filenames[i]
+        wcs_loaded = load_wcs(path)
+        if wcs_loaded is None:
+            logger.info(f"Skipped corrupted FITS file: {path}")
+        else:
+            wcs_sample.append(wcs_loaded)
 
     # Get the coordinates of the edge of each image
     ras = []

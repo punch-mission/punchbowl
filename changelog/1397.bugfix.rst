@@ -1,0 +1,1 @@
+Corrupted FITS files were breaking starfield model generation and potentially subtraction. This wraps loading blocks in PUNCHImageProcessor, load_ndcube_from_fits, and determine_wcs with try/except to handle this with a bit more grace.

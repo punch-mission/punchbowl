@@ -1345,6 +1345,29 @@ def generate_replay_requests(
     session=None,
 ):
 
+    """
+    Query the punchpipe database for L0 packet failures that necessitate a replay,
+    generate spacecraft-specific replay request text files, and drop them on Griffin.
+
+    Parameters
+    ----------
+        start_date : datetime
+            Beginning of the database last_attempt query time range.
+        end_date : datetime
+            End of the database last_attempt query time range.
+        output_directory: str
+            Directory in which replay request .txts will be created.
+            Nominal production directory is on Griffin at /home/soc/data/
+        session: Session or None
+            SQLAlchemy database session. If one is not provided, the function
+            will create (and close) a new session.
+
+    Returns
+    -------
+        None: Writes UTC-timestamped replay request text files to output directory
+
+    """
+
     reasons_for_replay = [
         r"Waiting for replay",
         r"^Image decoding failed charls_jpegls_decoder.*",

@@ -89,6 +89,7 @@ def gather_planned_flows(session: Session, weight_to_launch: float, max_flows_to
             if flow.flow_type in flow_names_after_launch:
                 flow.flow_type = flow_names_after_launch[flow.flow_type]
             flow.state = 'launching'
+            flow.launch_time = datetime.now()
             count_per_type[flow.flow_type] += 1
     # Transaction commits---flows are renamed as needed, lock is released
 
@@ -360,6 +361,7 @@ def load_flow_data(pipeline_config):
                                if ',' in  flow_hosts[flow]}
     for flow_name, flow_name_after_launch in flow_names_after_launch.items():
         flow_weights[flow_name_after_launch] = flow_weights[flow_name]
+        flow_batch_size[flow_name_after_launch] = flow_batch_size[flow_name]
     return flow_weights, flow_batch_size, enabled_flows, flow_names_after_launch
 
 

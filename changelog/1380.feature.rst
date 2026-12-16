@@ -1,0 +1,1 @@
+Non-NFI F corona modeling and starfield modeling now uses a smarter file stride that avoids amplifying existing gaps in the data.

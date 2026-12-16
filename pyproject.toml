@@ -16,7 +16,7 @@ dependencies = [
     "pandas >=2.3.0, <= 3.0.6",
     "photutils == 3.0.0",
     "plotly >= 7.0.0, <= 7.1.0",
-    "python-dateutil >= 2.8.0, <= 2.9.0",
+    "python-dateutil >= 2.8.0, <= 4.0.0",
     "regularizepsf == 1.2.1",
     "requests >= 2.30.0, <= 2.34.2",
     "scipy >= 1.16.1, <= 1.18.1",

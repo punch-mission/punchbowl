@@ -20,7 +20,7 @@ def correct_psf_per_image(
     star_threshold: float = 3,
     star_min: float = 0,
     star_max: float = np.inf,
-    # Use a large enough region near the center of the image that we 
+    # Use a large enough region near the center of the image that we
     # have enough stars to sample but we don't use the whole image for speed.
     box: tuple[int, int, int, int] = (1280 - 300, 1280 + 300, 1280 - 300, 1280 + 300),
     alpha: float= 1.05,
@@ -124,7 +124,7 @@ def correct_psf_per_image(
     # Note: this normalization coefficient is necessary for models built with a sample_rate=3
     # TODO: remove this coefficient when https://github.com/punch-mission/regularizepsf/pull/267 is merged
     result = t.apply(cube.data.copy(), normalization_coefficient=(8 / 9) ** 2)
-    
+
     return cube.replace(data=result)
 
 

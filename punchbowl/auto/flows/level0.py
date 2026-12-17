@@ -62,7 +62,7 @@ from punchbowl.auto.control.db import (
 )
 from punchbowl.auto.control.util import load_pipeline_configuration
 from punchbowl.auto.flows.util import file_name_to_full_path
-from punchbowl.constants import SPACECRAFT_ID_HEX, ImagePhase
+from punchbowl.constants import FLASH_BLOCK_MAX, FLASH_BLOCK_MIN, SPACECRAFT_ID_HEX, ImagePhase
 from punchbowl.data import NormalizedMetadata, get_base_file_name, punch_io, write_ndcube_to_fits
 from punchbowl.data.punchcube import PUNCHCube
 from punchbowl.data.wcs import calculate_helio_wcs_from_celestial, calculate_pc_matrix
@@ -1338,6 +1338,33 @@ def level0_form_images(pipeline_config, defs, apid_name2num, outlier_limits, mas
             new_table.to_csv(df_path, index=False)
     session.close()
 
+def calculate_flash_blocks_needed(
+    start_block: int,
+    end_block: int
+):
+    """
+    Calculate the inclusive number of flashblocks required for a replay request.
+    flash_block_modulus is required because the flashblock buffer is circuluar,
+    looping back to flash_block_min after flash_block_max.
+
+    Parameters
+    ----------
+        start_block: int
+            The first flash block containing a packet that requires a replay
+        end_block: int
+            The last flash block containing a packet that requires a replay
+
+    Returns
+    -------
+        int
+            The number of flash blocks between start_block and end_block inclusive
+            (the number of flashblocks requiring a replay)
+
+    """
+
+    flash_block_modulus = FLASH_BLOCK_MAX - FLASH_BLOCK_MIN + 1
+    return ((end_block - FLASH_BLOCK_MIN) - (start_block - FLASH_BLOCK_MIN)) % flash_block_modulus + 1
+
 def generate_replay_requests(
     start_date: datetime,
     end_date: datetime,
@@ -1433,11 +1460,7 @@ def generate_replay_requests(
                         if replay_flashblock_start is not None:
                             replay_flashblock_end = previous_flashblock
 
-                            flash_blocks_needed = (
-                                int(replay_flashblock_end)
-                                + 1
-                                - int(replay_flashblock_start)
-                            )
+                            flash_blocks_needed = calculate_flash_blocks_needed(replay_flashblock_start, replay_flashblock_end)
 
                             replay_requests.append(
                                 "start mops_fsw_start_fast_replay"
@@ -1456,11 +1479,7 @@ def generate_replay_requests(
                     if replay_flashblock_start is not None:
                         replay_flashblock_end = previous_flashblock
 
-                        flash_blocks_needed = (
-                            int(replay_flashblock_end)
-                            + 1
-                            - int(replay_flashblock_start)
-                        )
+                        flash_blocks_needed = calculate_flash_blocks_needed(replay_flashblock_start, replay_flashblock_end)
 
                         replay_requests.append(
                             "start mops_fsw_start_fast_replay"
@@ -1477,11 +1496,7 @@ def generate_replay_requests(
             if replay_flashblock_start is not None:
                 replay_flashblock_end = packet_group[-1]["flash_block"]
 
-                flash_blocks_needed = (
-                    int(replay_flashblock_end)
-                    + 1
-                    - int(replay_flashblock_start)
-                )
+                flash_blocks_needed = calculate_flash_blocks_needed(replay_flashblock_start, replay_flashblock_end)
 
                 replay_requests.append(
                     "start mops_fsw_start_fast_replay"

@@ -378,10 +378,6 @@ def subtract_starfield_background_task(data_object: PUNCHCube,
 
     # The starfield models are built in the celestial polarization frame, so the image must be put in that frame too
     image_data = data_object.data
-    if is_polarized:
-        image_data = polarize_solar_to_celestial(
-            PUNCHCube(data=data_object.data, wcs=data_object.celestial_wcs, meta=data_object.meta)).data
-
     # Each starfield model is handed to remove_starfield in its own celestial frame, so that it is reprojected
     # exactly once (into the image frame). remove_starfield blurs the image to match one reprojection to build
     # the model plus one to bring it back, so any extra reprojection (e.g. pre-reprojecting the models into the

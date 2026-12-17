@@ -20,7 +20,8 @@ def correct_psf_per_image(
     star_threshold: float = 3,
     star_min: float = 0,
     star_max: float = np.inf,
-    # Use a large enough region near the center of the image that we have enough stars to sample but we don't use the whole image for speed.
+    # Use a large enough region near the center of the image that we 
+    # have enough stars to sample but we don't use the whole image for speed.
     box: tuple[int, int, int, int] = (1280 - 300, 1280 + 300, 1280 - 300, 1280 + 300),
     alpha: float= 1.05,
     epsilon: float = 0.02,

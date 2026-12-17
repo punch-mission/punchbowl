@@ -13,7 +13,7 @@ def run_generate_replay_requests_from_cli():
     """
     Wrap the generate_replay_requests function defined in level0 to
     allow a user to manually create replay request .txt files in
-    the current working directory via cli.The wrapper allows a user input of
+    the current working directory via cli. The wrapper allows a user input of
     start and end dates which specify the start and end of the last_attempt
     timestamp that is queried in the punchpipe db. The wrapper creates a
     db session.

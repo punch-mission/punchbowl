@@ -59,7 +59,8 @@ def refine_pointing_single_step(
                max=guess_wcs.wcs.crval[1] + dec_tolerance, vary=not fix_crval)
     params.add("platescale", value=abs(guess_wcs.wcs.cdelt[0]), min=0, max=1, vary=False)
     pv = guess_wcs.wcs.get_pv()[0][-1] if guess_wcs.wcs.get_pv() else 0.0
-    params.add("pv", value=pv, min=0.0, max=1.0, vary=not fix_pv)
+    # AZP mu can be negative; a lower bound of 0 silently clamped a negative starting value to 0
+    params.add("pv", value=pv, min=-1.0, max=1.0, vary=not fix_pv)
 
     ra = catalog_stars.ra.to_value(u.deg)
     dec = catalog_stars.dec.to_value(u.deg)

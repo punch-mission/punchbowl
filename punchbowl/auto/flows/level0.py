@@ -1363,7 +1363,7 @@ def calculate_flash_blocks_needed(
     """
 
     flash_block_modulus = FLASH_BLOCK_MAX - FLASH_BLOCK_MIN + 1
-    return ((end_block - FLASH_BLOCK_MIN) - (start_block - FLASH_BLOCK_MIN)) % flash_block_modulus + 1
+    return (end_block - start_block) % flash_block_modulus + 1
 
 def generate_replay_requests(
     start_date: datetime,

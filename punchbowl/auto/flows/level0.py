@@ -1559,7 +1559,7 @@ def level0_core_flow(pipeline_config: dict, skip_if_no_new_tlm: bool = True, lim
                            processing_flow_id)
 
         generate_replay_requests(start_date=flow_start_time, end_date=datetime.now(UTC),
-                                output_directory=os.path.join(pipeline_config["root"], "replay_requests"),
+                                output_directory=pipeline_config["replay_request_directory"],
                                 session=session)
 
     session.close()

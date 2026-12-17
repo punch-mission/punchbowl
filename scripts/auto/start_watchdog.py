@@ -8,7 +8,7 @@ from punchbowl.auto.control.db import File
 from punchbowl.auto.control.util import get_database_session, load_pipeline_configuration
 from punchbowl.prefect import detect_if_running_in_prefect, get_logger
 
-DEFAULT_MAXIMUM_STALENESS = timedelta(seconds=1)
+DEFAULT_MAXIMUM_STALENESS = timedelta(days=1)
 DEFAULT_MONITORED_PRODUCTS = [
     (3, "PAM"),
     (3, "CAM"),

@@ -282,3 +282,34 @@ def test_writes_file_inside_output_directory(
     files_in_output_directory = list(tmp_path.glob("*_ReplayRequest.txt"))
 
     assert len(files_in_output_directory) == 1
+
+@pytest.mark.parametrize(
+    ("start_block", "end_block", "expected"),
+    [
+        # Non-wrapping sequences
+        (2048, 2048, 1),
+        (2048, 2049, 2),
+        (2048, 2050, 3),
+        (2050, 2050, 1),
+
+        # Sequence ending at the maximum block
+        (24573, 24575, 3),
+
+        # Sequences crossing the wrap boundary
+        (24575, 2048, 2),
+        (24574, 2048, 3),
+        (24574, 2049, 4),
+
+        # Entire circular range
+        (2048, 24575, 22528),
+    ],
+)
+def test_calculate_flash_blocks_needed(
+        start_block,
+        end_block,
+        expected
+):
+    assert (
+        level0.calculate_flash_blocks_needed(start_block, end_block)
+        == expected
+    )

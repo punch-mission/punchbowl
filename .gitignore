@@ -175,9 +175,6 @@ punchbowl/levelq/*/*.fits
 punchbowl/levelq/*/*.sha
 examples/*.mp4
 .vscode/
-alignment_comparison_results/
-alignment_comparison_results*/
-*.fits
 
 # documentation build leftovers
 docs/autoapi/

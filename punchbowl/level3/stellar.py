@@ -142,6 +142,19 @@ class PUNCHImageProcessor(ImageProcessor):
             data[..., mask] = np.nan
         return ImageHolder(data, cube.wcs.celestial, cube.meta)
 
+    def preprocess_image(self,image_holder: ImageHolder) -> ImageHolder:
+        """Process an image array."""
+        image_holder_data = image_holder.data
+        if len(image_holder_data.shape) == 2:
+            # Clear data
+            process_data = image_holder_data
+        else:
+            # Polarized data
+            process_data = polarize_solar_to_celestial(
+                PUNCHCube(data=image_holder_data,wcs = image_holder.wcs,meta=image_holder.meta)).data
+
+        image_holder.data = process_data
+        return image_holder
 
 def determine_wcs(filenames: list, map_scale: float) -> WCS:
     """Calculate a tightly-cropped model WCS."""

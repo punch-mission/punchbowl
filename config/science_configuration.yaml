@@ -154,12 +154,12 @@ flows:
     t0: "2025-06-10 00:00:00"
     clear_min_files_per_half: 800
     clear_max_files_per_half: 1000
-    clear_max_hours_per_half: 475 # 5 days, plus margin for missing files
+    clear_max_hours_per_half: 525 # 5 days, plus margin for missing files
     clear_file_stride: 3
     pol_min_files_per_half: 800
     pol_max_files_per_half: 1000
-    pol_max_hours_per_half: 475 # 5 days, plus margin for missing files
-    pol_file_stride: 3
+    pol_max_hours_per_half: 525 # 5 days, plus margin for missing files
+    pol_file_stride: 6
     nfi_min_files_per_half: 700
     nfi_max_files_per_half: 1000
     nfi_max_hours_per_half: 600
@@ -211,7 +211,7 @@ flows:
     days_before: 35
     days_after: 35
     clear_image_cadence: 15
-    pol_image_cadence: 15
+    pol_image_cadence: 30
     map_scale: 0.02
     options:
 

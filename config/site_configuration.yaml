@@ -3,6 +3,7 @@ ql_root: "/mnt/archive/soc/data/L/"
 tlm_directory: "/mnt/archive/soc/RAW_CCSDS_DATA/"
 tlm_start_date: "2025-03-11"
 tlm_xls_path: "/home/soc/PUNCH_TLM.xls"
+replay_request_directory: "/mnt/archive/soc/data/replay_requests"
 # old_fileversion_to_filter_in_meta: "0j\\d" # backslashes must be escaped
 write_sha_files: true
 write_quicklooks: true
@@ -32,7 +33,7 @@ control:
   launcher:
     description: "Kick off new flows for processing."
     max_weight_running: 100
-    max_weight_running-punch200: 600
+    max_weight_running-punch200: 400
     max_weight_to_launch_at_once: 175
     max_weight_to_launch_at_once-punch200: 600
     max_flows_to_launch_at_once: 130

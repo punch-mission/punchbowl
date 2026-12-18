@@ -1,18 +1,25 @@
+import os
+
+import pytest
+
 from punchbowl.auto.control.util import load_pipeline_configuration
 
 
-def test_config_merge(tmp_path):
+@pytest.mark.parametrize('absolute_paths', [True, False])
+def test_config_merge(tmp_path, absolute_paths):
     main_path = tmp_path / 'main_config.yaml'
     sub_path = tmp_path / 'sub_config.yaml'
     sub2_path = tmp_path / 'sub_config2.yaml'
+    sub_path_in_yaml = sub_path if absolute_paths else os.path.basename(sub_path)
+    sub_path2_in_yaml = sub2_path if absolute_paths else os.path.basename(sub2_path)
 
     main_config = f"""
 key_a: 1
 key_b: 'string'
 key_c: 'string'
 includes:
-  - {sub_path}
-  - {sub2_path}
+  - {sub_path_in_yaml}
+  - {sub_path2_in_yaml}
 section1:
   key_1_a: 1
   key_1_b: 2

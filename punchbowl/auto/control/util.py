@@ -87,8 +87,11 @@ def load_pipeline_configuration(path: str = None, raw: bool = False) -> dict:
     with open(path) as f:
         config = yaml.load(f, Loader=FullLoader)
 
-    for path in config.pop("includes", []):
-        with open(path) as f:
+    for included_path in config.pop("includes", []):
+        if not os.path.isabs(included_path):
+            # If the path isn't absolute, assume it's relative to the location of the main config file path
+            included_path = os.path.join(os.path.dirname(os.path.abspath(path)), included_path)
+        with open(included_path) as f:
             sub_config = yaml.load(f, Loader=FullLoader)
         config = _merge_dict(config, sub_config)
 

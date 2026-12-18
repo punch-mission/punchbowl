@@ -181,6 +181,13 @@ def test_level3_flow_CTM_runs_with_filenames(sample_ndcube, tmpdir, prefect_test
 def test_level3_metadata_not_empty(sample_ndcube,tmpdir,prefect_test_fixture):
     data_list = sample_ndcube(shape=(10, 10), code="CIM", level="3")
 
+    data_list.meta['CALFCOR1'] = "F-corona_file_1.fits"
+    data_list.meta['CALFCOR2'] = "F-corona_file_2.fits"
+
+    data_list.meta['MOONDIST'] = 0.
+    data_list.meta['MOON_X'] = 0.
+    data_list.meta['MOON_Y'] = 0.
+
     before_starfield_model = sample_ndcube(shape=(10, 10), code="CSM", level="3")
     before_starfield_model_path = os.path.join(tmpdir, f"before_starfield.fits")
     before_starfield_model.meta['DATE-OBS'] = str(datetime(2024, 2, 22, 16, 0, 1)

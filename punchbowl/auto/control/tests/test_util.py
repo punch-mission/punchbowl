@@ -19,7 +19,8 @@ key_b: 'string'
 key_c: 'string'
 includes:
   - {sub_path_in_yaml}
-  - {sub_path2_in_yaml}
+  - optional:{sub_path2_in_yaml}
+  - optional:/path/that/does/not/exist
 section1:
   key_1_a: 1
   key_1_b: 2

@@ -232,8 +232,6 @@ def test_level3_metadata_not_empty(sample_ndcube,tmpdir,prefect_test_fixture):
     for keyword in spacecraft_location_keys:
         assert output[0].meta[keyword].value not in (None, ""), f"{keyword}: {output[0].meta[keyword].value}"
 
-    # TODO: The following is causing test failures
-    # Check Moon-related headers # TODO: I'm unsure if this is just because of use of sample_ndcube
     moon_headers = ["MOONDIST","MOON_X","MOON_Y"]
     for keyword in moon_headers:
         assert output[0].meta[keyword].value not in (None, ""), f"{keyword}: {output[0].meta[keyword].value}"

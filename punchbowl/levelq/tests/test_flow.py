@@ -35,6 +35,11 @@ def test_cqm_flow_runs_with_filenames(sample_ndcube, tmpdir):
 def test_QAM_metadata_not_empty(sample_ndcube, tmpdir):
     data_list = [sample_ndcube(shape=(10, 10), code="CTM", level="Q")]
 
+    # Set these manually to a value since they aren't generated in the sample_ndcube call
+    data_list[0].meta['MOONDIST'] = 0.
+    data_list[0].meta['MOON_X'] = 0.
+    data_list[0].meta['MOON_Y'] = 0.
+
     paths = []
     for i, cube in enumerate(data_list):
         path = os.path.join(tmpdir, f"test_input_{i}.fits")
@@ -69,8 +74,6 @@ def test_QAM_metadata_not_empty(sample_ndcube, tmpdir):
     for keyword in spacecraft_location_keys:
         assert output[0].meta[keyword].value not in (None, ""), f"{keyword}: {output[0].meta[keyword].value}"
 
-    # TODO: The following is causing test failures
-    # Check Moon-related headers # TODO: I'm unsure if this is just because of use of sample_ndcube
     moon_headers = ["MOONDIST","MOON_X","MOON_Y"]
     for keyword in moon_headers:
         assert output[0].meta[keyword].value not in (None, ""), f"{keyword}: {output[0].meta[keyword].value}"

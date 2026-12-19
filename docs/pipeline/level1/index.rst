@@ -11,8 +11,9 @@ The level 1 pipeline focuses on converting data from raw downlinked data to usab
     id3[despike] --> id4[destreak];
     id4[destreak] --> id5[deficient pixel];
     id5[deficient pixel] --> id6[stray light];
-    id6[stray light] --> id7[psf correction];
-    id7[psf correction] --> id8[pointing];
+    id6[stray light] --> id7[static psf correction];
+    id7[static psf correction] --> id8[dynamic psf correction];
+    id8[dynamic psf correction] --> id9[pointing];
 
 .. toctree::
     :maxdepth: 1
@@ -23,5 +24,6 @@ The level 1 pipeline focuses on converting data from raw downlinked data to usab
     destreak
     deficient_pixel
     stray_light
-    psf_correction
+    static_psf_correction
+    dynamic_psf_correction
     pointing

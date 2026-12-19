@@ -631,7 +631,8 @@ def level1_early_scheduler_flow(pipeline_config_path=None, session=None, referen
 
 def level1_early_call_data_processor(call_data: dict, pipeline_config, session=None) -> dict:
     for key in ["input_data", "quartic_coefficient_path", "vignetting_function_path",
-                "second_vignetting_function_path", "mask_path", "distortion_path"]:
+                "second_vignetting_function_path", "mask_path", "distortion_path", 
+                "dynamic_psf_target_path"]:
         call_data[key] = file_name_to_full_path(call_data[key], pipeline_config["root"])
 
     # TODO: this is a hack to skip NFI PSF. Remove!
@@ -641,15 +642,8 @@ def level1_early_call_data_processor(call_data: dict, pipeline_config, session=N
         call_data["psf_model_path"] = file_name_to_full_path(call_data["psf_model_path"], pipeline_config["root"])
         call_data["psf_model_path"] = cache_layer.psf.wrap_if_appropriate(call_data["psf_model_path"])
 
-    # Flows scheduled before the dynamic PSF was added won't have this key, so we treat them like the NFI skip
-    if not call_data.get("dynamic_psf_target_path"):
-        call_data["dynamic_psf_target_path"] = None
-    else:
-        call_data["dynamic_psf_target_path"] = file_name_to_full_path(call_data["dynamic_psf_target_path"],
-                                                                      pipeline_config["root"])
-        call_data["dynamic_psf_target_path"] = cache_layer.dynamic_psf_target.wrap_if_appropriate(
-            call_data["dynamic_psf_target_path"])
-
+    call_data["dynamic_psf_target_path"] = cache_layer.dynamic_psf_target.wrap_if_appropriate(
+        call_data["dynamic_psf_target_path"])
     call_data["quartic_coefficient_path"] = cache_layer.quartic_coefficients.wrap_if_appropriate(
         call_data["quartic_coefficient_path"])
     call_data["vignetting_function_path"] = cache_layer.vignetting_function.wrap_if_appropriate(

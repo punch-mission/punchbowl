@@ -631,7 +631,7 @@ def level1_early_scheduler_flow(pipeline_config_path=None, session=None, referen
 
 def level1_early_call_data_processor(call_data: dict, pipeline_config, session=None) -> dict:
     for key in ["input_data", "quartic_coefficient_path", "vignetting_function_path",
-                "second_vignetting_function_path", "mask_path", "distortion_path", 
+                "second_vignetting_function_path", "mask_path", "distortion_path",
                 "dynamic_psf_target_path"]:
         call_data[key] = file_name_to_full_path(call_data[key], pipeline_config["root"])
 

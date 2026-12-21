@@ -128,6 +128,8 @@ class PUNCHImageProcessor(ImageProcessor):
         """
         Load a PUNCH data into a container usable for starfield model generation.
 
+        n.b. This loader is run during starfield generation but not starfield subtraction.
+
         Parameters
         ----------
         filename : str
@@ -151,29 +153,23 @@ class PUNCHImageProcessor(ImageProcessor):
         if self.apply_mask:
             mask = cube.data == 0
 
-        if len(cube.data.shape) == 2:
-            # It's clear data
-            data = cube.data
-        else:  # it's polarized
-            cube = polarize_solar_to_celestial(cube, dtype=np.float32)
-            data = cube.data
+        data = cube.data
 
         if self.apply_mask:
             data[..., mask] = np.nan
         return ImageHolder(data, cube.wcs.celestial, cube.meta)
 
-    def preprocess_image(self,image_holder: ImageHolder) -> ImageHolder:
-        """Process an image array."""
-        image_holder_data = image_holder.data
-        if len(image_holder_data.shape) == 2:
-            # Clear data
-            process_data = image_holder_data
-        else:
-            # Polarized data
-            process_data = polarize_solar_to_celestial(
-                PUNCHCube(data=image_holder_data,wcs = image_holder.wcs,meta=image_holder.meta)).data
+    def preprocess_image(self, image_holder: ImageHolder) -> ImageHolder:
+        """
+        Pre-process an image array.
 
-        image_holder.data = process_data
+        n.b. This pre-processor is run both during starfield generation and starfield subtraction.
+        """
+        if len(image_holder.data.shape) > 2:
+            # Polarized data
+            image_holder.data = polarize_solar_to_celestial(
+                PUNCHCube(data=image_holder.data, wcs=image_holder.wcs, meta=image_holder.meta)).data
+
         return image_holder
 
 def load_wcs(filename: str) -> WCS | None:
@@ -200,7 +196,6 @@ def load_wcs(filename: str) -> WCS | None:
     except (OSError, IndexError, KeyError, ValueError):
         return None
 
-"""Calculate a tightly-cropped model WCS."""
 def determine_wcs(filenames: list, map_scale: float) -> WCS:
     """
     Calculate a tightly-cropped model WCS.
@@ -499,12 +494,19 @@ def subtract_starfield_background_task(data_object: PUNCHCube,
             star_datacube.celestial_wcs.celestial,
         )
         subtracted = starfield_model.subtract_from_image(
+            # The second layer here doesn't actually get used, but we need something for compatibility with the
+            # starfield model's second layer, which holds its uncertainty. (We keep the difference of the first
+            # layers as our output image, but we use only the reprojected starfield's second layer, which we add in
+            # quadrature with the input image's uncertainty.)
             ImageHolder(np.stack((image_holder.data, image_holder.data)), celestial_wcs, data_object.meta),
-            handle_wrap_point=False)
+            handle_wrap_point=False, processor=PUNCHImageProcessor())
+
         # Channel 0 is the subtracted data; for channel 1 we only want the starfield uncertainty sample
         subtracted_cubes.append(PUNCHCube(data=subtracted.subtracted[0],
                                           uncertainty=StdDevUncertainty(subtracted.starfield_sample[1]),
                                           wcs=celestial_wcs,
+                                          # Store the starfield meta to assign its DATE-OBS to this subtracted image,
+                                          # which is used in the interpolation
                                           meta=star_datacube.meta))
 
     subtracted_data, starfield_uncertainty = interpolate_data(

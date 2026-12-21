@@ -21,6 +21,7 @@ from solpolpy.util import solnorth_from_wcs
 from punchbowl.data import NormalizedMetadata, load_ndcube_from_fits, write_ndcube_to_fits
 from punchbowl.data.punchcube import PUNCHCube
 from punchbowl.data.wcs import calculate_helio_wcs_from_celestial, celestial_north_from_wcs
+from punchbowl.exceptions import InvalidDataError
 from punchbowl.prefect import get_logger, punch_flow, punch_task
 from punchbowl.util import average_datetime, interpolate_data
 
@@ -123,10 +124,29 @@ class PUNCHImageProcessor(ImageProcessor):
         self.apply_mask = apply_mask
         self.key = key
 
-    def load_image(self, filename: str) -> ImageHolder:
-        """Load an image."""
-        cube = load_ndcube_from_fits(filename, key=self.key, include_provenance=False, include_uncertainty=False,
-                                     dtype=np.float32)
+    def load_image(self, filename: str) -> ImageHolder | None:
+        """
+        Load a PUNCH data into a container usable for starfield model generation.
+
+        Parameters
+        ----------
+        filename : str
+            Input filename to load
+
+        Returns
+        -------
+        ImageHolder | None
+            Loaded data in object suitable for starfield processing, or None if data is corrupted
+
+        """
+        try:
+            cube = load_ndcube_from_fits(filename,
+                                         key=self.key,
+                                         include_provenance=False,
+                                         include_uncertainty=False,
+                                         dtype=np.float32)
+        except InvalidDataError:
+            return None
 
         if self.apply_mask:
             mask = cube.data == 0
@@ -156,20 +176,73 @@ class PUNCHImageProcessor(ImageProcessor):
         image_holder.data = process_data
         return image_holder
 
-def determine_wcs(filenames: list, map_scale: float) -> WCS:
-    """Calculate a tightly-cropped model WCS."""
-    # Load a sample of WCSes and see where they fall in the sky
-    wcs_sample = []
-    filenames = sorted(filenames)
-    # Load a sample evenly-spaced through the files, being sure to include the first and last images
-    indices = np.linspace(0, len(filenames) - 1, 150, dtype=int)
-    for i in indices:
-        path = filenames[i]
-        with fits.open(path) as hdul:
+def load_wcs(filename: str) -> WCS | None:
+    """
+    Safely load the WCS from a FITS file path, returning None if unable to do so.
+
+    Parameters
+    ----------
+    filename : str
+        Input filename from which to load the WCS
+
+    Returns
+    -------
+    WCS | None
+        Loaded WCS object if possible, None if not
+
+    """
+    try:
+        with fits.open(filename) as hdul:
             wcs = WCS(hdul[1].header, hdul, key="A")
             if hdul[1].header["NAXIS"] == 3:
                     wcs = wcs.dropaxis(2)
-            wcs_sample.append(wcs)
+            return wcs
+    except (OSError, IndexError, KeyError, ValueError):
+        return None
+
+"""Calculate a tightly-cropped model WCS."""
+def determine_wcs(filenames: list, map_scale: float) -> WCS:
+    """
+    Calculate a tightly-cropped model WCS.
+
+    This samples the data to determine a minimal celestial WCS to contain the full set.
+    It ignores corrupted data, and will always include the first and last valid input file.
+
+    Parameters
+    ----------
+    filenames : list
+        Input filenames from which to calculate an enclosing WCS
+    map_scale : float
+        World coordinate to pixel ratio (CDELT) in celestial coordinates to use in the target map
+
+    Returns
+    -------
+    WCS
+        Coordinate frame of the celestial map encompassing the valid input data
+
+    """
+    logger = get_logger()
+    # Load a sample of WCSes and see where they fall in the sky
+    wcs_sample = []
+    filenames = sorted(filenames)
+
+    index_first = 0
+    while load_wcs(filenames[index_first]) is None:
+        index_first = index_first + 1
+
+    index_last = len(filenames) - 1
+    while load_wcs(filenames[index_last]) is None:
+        index_last = index_last - 1
+
+    # Load a sample evenly-spaced through the files, being sure to include the first and last valid images
+    indices = np.linspace(index_first, index_last, 150, dtype=int)
+    for i in indices:
+        path = filenames[i]
+        wcs_loaded = load_wcs(path)
+        if wcs_loaded is None:
+            logger.info(f"Skipped corrupted FITS file: {path}")
+        else:
+            wcs_sample.append(wcs_loaded)
 
     # Get the coordinates of the edge of each image
     ras = []
@@ -252,6 +325,27 @@ class LoggingProgressIndicator:
         self.logger.info(f"{self.description} complete")
 
 
+def load_dateobs(filename: str) -> str | None:
+    """
+    Safely load the WCS from a FITS file path, returning None if unable to do so.
+
+    Parameters
+    ----------
+    filename : str
+        Input filename from which to load the dateobs metadata
+
+    Returns
+    -------
+    str | None
+        Loaded dateobs string if possible, None if not
+
+    """
+    try:
+        return getheader(filename, 1)["DATE-OBS"]
+    except (OSError, IndexError, KeyError, ValueError):
+        return None
+
+
 @punch_flow(log_prints=True, timeout_seconds=21_600)
 def generate_starfield_background(
         filenames: list[str],
@@ -279,7 +373,7 @@ def generate_starfield_background(
 
     starfield_wcs = determine_wcs(filenames, map_scale)
 
-    date_obses = [getheader(f, 1)["DATE-OBS"] for f in filenames]
+    date_obses = [d for f in filenames if (d := load_dateobs(f)) is not None]
     times = [datetime.fromisoformat(d) for d in date_obses]
 
     meta = NormalizedMetadata.load_template("PSM" if is_polarized else "CSM", "3")

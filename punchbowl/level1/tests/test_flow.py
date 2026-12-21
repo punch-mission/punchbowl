@@ -14,8 +14,12 @@ from punchbowl.level1.flow import level1_early_core_flow, level1_late_core_flow
 
 THIS_DIRECTORY = pathlib.Path(__file__).parent.resolve()
 
-def test_early_core_flow_runs_with_filenames(sample_ndcube, tmpdir):
-    input_name = os.path.join(tmpdir, "test_input.fits")
+@pytest.mark.parametrize("copy_alignment", [False, True])
+def test_early_core_flow_runs_with_filenames(sample_ndcube, tmpdir, copy_alignment):
+    input_name = os.path.join(tmpdir, "0", "PM1", "PUNCH_L0_PM1_test_input.fits")
+    alignment_source_name = os.path.join(tmpdir, "1", "XM1", "PUNCH_L1_XM1_test_input.fits")
+    os.makedirs(os.path.dirname(input_name), exist_ok=True)
+    os.makedirs(os.path.dirname(alignment_source_name), exist_ok=True)
     output_name = os.path.join(tmpdir, "test_output.fits")
     sample_data = sample_ndcube(shape=(10, 10), code="PM1", level="1")
     sample_data.meta["RAWBITS"] = 16
@@ -27,18 +31,32 @@ def test_early_core_flow_runs_with_filenames(sample_ndcube, tmpdir):
     sample_data.meta["FILENAME"] = 'test_input.fits'
     write_ndcube_to_fits(sample_data, input_name)
 
+    distinctive_crpix = 9.9, 8.8
+    sample_data.wcs.wcs.crpix = distinctive_crpix
+    write_ndcube_to_fits(sample_data, alignment_source_name)
+
     quartic_coefficient_path = THIS_DIRECTORY / "data" / "test_quartic_coeffs.fits"
     vignetting_path = THIS_DIRECTORY / "data" / "PUNCH_L1_GR1_20240222163425_v1.fits"
     with prefect_test_harness(), disable_run_logger():
-        output = level1_early_core_flow.fn([input_name],
-                                           quartic_coefficient_path=quartic_coefficient_path,
-                                           vignetting_function_path=vignetting_path,
-                                           do_align=False)
+        if copy_alignment:
+            output = level1_early_core_flow.fn([input_name],
+                                               quartic_coefficient_path=quartic_coefficient_path,
+                                               vignetting_function_path=vignetting_path,
+                                               do_align=True,
+                                               alignment_source_root=tmpdir)
+        else:
+            output = level1_early_core_flow.fn([input_name],
+                                               quartic_coefficient_path=quartic_coefficient_path,
+                                               vignetting_function_path=vignetting_path,
+                                               do_align=False)
     assert isinstance(output[0], PUNCHCube)
     assert os.path.exists(output_name[0])
     assert "MOONDIST" in output[0].meta
     assert "MOON_X" in output[0].meta
     assert "MOON_Y" in output[0].meta
+
+    if copy_alignment:
+        assert tuple(output[0].wcs.wcs.crpix) == distinctive_crpix
 
 
 

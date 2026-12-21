@@ -38,7 +38,7 @@ from punchbowl.data.wcs import calculate_helio_wcs_from_celestial
 from punchbowl.level1.alignment import find_star_coordinates
 from punchbowl.level2.preprocess import preprocess_trefoil_inputs
 
-# PARAMETERS: use the same folder layout as run_star_background_server.py.
+# PARAMETERS: initial setup
 INPUT_ROOT = Path("/mnt/archive/soc/data/1")
 INPUT_GLOB_PATTERN = "P[MPZ]{wfi}/2025/09/**/*v0m.fits"  # Relative to INPUT_ROOT.
 OUTPUT_ROOT = Path("/home/soc/polarized_flatfield_test_20261030")
@@ -73,7 +73,7 @@ MINIMUM_POINTS_PER_TILE = 10
 MAX_STARS_PER_TRIPLET_PER_TILE = None
 SIGMA_CLIP_ITERATIONS = 3
 SIGMA_CLIP_LIMIT = 4.0
-MAX_WORKERS = 0
+MAX_WORKERS = 35    # Fixed to optimize i/o on server
 MEMORY_GB_PER_WORKER = 4.0
 RESERVE_MEMORY_GB = 32.0
 SAVE_MEASUREMENT_CHECKPOINTS = True  # Save valid arrays before pooled regression.

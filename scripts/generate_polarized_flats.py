@@ -12,6 +12,7 @@ import os
 import re
 import csv
 import json
+import argparse
 import warnings
 import itertools
 import multiprocessing as mp
@@ -41,7 +42,6 @@ from punchbowl.level2.preprocess import preprocess_trefoil_inputs
 # PARAMETERS: initial setup
 INPUT_ROOT = Path("/mnt/archive/soc/data/1")
 INPUT_GLOB_PATTERN = "P[MPZ]{wfi}/2025/09/**/*v0m.fits"  # Relative to INPUT_ROOT.
-OUTPUT_ROOT = Path("/home/soc/polarized_flatfield_test_20261030")
 WFI_SELECTION = "all"
 FILE_VERSION = None
 MAXIMUM_TRIPLET_SPAN_S = 180.0
@@ -84,7 +84,7 @@ HEADER_TIME_KEYS = ("DATE-OBS", "DATEOBS", "DATE-BEG", "DATE-END", "MJD-OBS", "J
 TENSOR_OVERWRITE_OUTPUT = False
 
 # PARAMETERS: final clear-flat multiplication (third stage).
-OLD_FLAT_DIR = OUTPUT_ROOT / "clear_flats"  # Path to clear flats per WFI.
+OLD_FLAT_DIR = None  # Defaults to output_root / "clear_flats" when None.
 FLAT_OBSERVATION_DATE = "2025-04-01T00:00:00"
 AVERAGE_SEQUENCE_GAINS = False  # False: 18 sequence products; True: nine means.
 FLAT_OVERWRITE_OUTPUT = False
@@ -1974,19 +1974,21 @@ def generate_updated_flats(  # noqa: C901 - keep the scientific stage and valida
     return written_flats
 
 
-def main() -> list[Path]:
+def main(output_root: str | Path) -> list[Path]:
     """Measure stellar response, fit tensor gains, and update existing flats."""
-    response_root = analyze_stellar_response(INPUT_ROOT, OUTPUT_ROOT, INPUT_GLOB_PATTERN)
+    output_root = Path(output_root)
+    old_flat_dir = OLD_FLAT_DIR if OLD_FLAT_DIR is not None else output_root / "clear_flats"
+    response_root = analyze_stellar_response(INPUT_ROOT, output_root, INPUT_GLOB_PATTERN)
     generate_tensor_calibrations(
         response_root,
-        OUTPUT_ROOT / "final_calibration",
+        output_root / "final_calibration",
         tuple(selected_wfi_numbers(WFI_SELECTION)),
     )
 
     return generate_updated_flats(
-        OLD_FLAT_DIR,
-        OUTPUT_ROOT / "final_calibration",
-        OUTPUT_ROOT / "new_flats",
+        old_flat_dir,
+        output_root / "final_calibration",
+        output_root / "new_flats",
         wfis=tuple(selected_wfi_numbers(WFI_SELECTION)),
         file_version=DIRECT_FILE_VERSION,
         observation_date=FLAT_OBSERVATION_DATE,
@@ -1997,4 +1999,12 @@ def main() -> list[Path]:
 
 # The guard is required so spawned measurement workers import without rerunning.
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description="Generate sequence-resolved polarized WFI flats.")
+    parser.add_argument(
+        "--output-root",
+        type=Path,
+        required=True,
+        help="Root directory for stellar response maps, final calibrations, and new flats.",
+    )
+    args = parser.parse_args()
+    main(args.output_root)

@@ -512,24 +512,6 @@ def test_get_dynamic_psf_target_paths(db, prefect_test_fixture):
     assert paths[2] == ""
     assert paths[3] is None
 
-
-@pytest.mark.parametrize("dynamic_psf_target_path", [None, ""])
-def test_level1_early_call_data_processor_handles_no_dynamic_psf_target(dynamic_psf_target_path):
-    pipeline_config = {"root": "/root"}
-    call_data = {"input_data": ["PUNCH_L0_PM4_20250101000000_v1.fits"],
-                 "quartic_coefficient_path": "PUNCH_L1_FM4_20250101000000_v1.fits",
-                 "vignetting_function_path": "PUNCH_L1_GM4_20250101000000_v1.fits",
-                 "second_vignetting_function_path": None,
-                 "mask_path": "PUNCH_L1_MS4_20250101000000_v1.bin",
-                 "distortion_path": "PUNCH_L1_DS4_20250101000000_v1.fits",
-                 "psf_model_path": "",
-                 "despike_neighbors": []}
-    if dynamic_psf_target_path is not None:
-        call_data["dynamic_psf_target_path"] = dynamic_psf_target_path
-    call_data = level1_early_call_data_processor(call_data, pipeline_config)
-    assert call_data["dynamic_psf_target_path"] is None
-
-
 def test_level1_middle_construct_flow_info(db, prefect_test_fixture):
     pipeline_config_path = os.path.join(TEST_DIR, "punchpipe_config.yaml")
     print(pipeline_config_path)

@@ -968,12 +968,12 @@ def set_spacecraft_location_to_earth(input_data: PUNCHCube) -> PUNCHCube:
                 "HEQX_OBS", "HEQY_OBS", "HEQZ_OBS",
                 "GSEX_OBS", "GSEY_OBS", "GSEZ_OBS",
                 "GEIX_OBS", "GEIY_OBS", "GEIZ_OBS"]:
-        if np.abs(input_data.meta[key]) < cut_off_distance:
-            input_data.meta[key] = 0. * u.m
+        if np.abs(input_data.meta[key].value) < cut_off_distance.value:
+            input_data.meta[key].value *= 0.
     for key in ["GSEX_VOB", "GSEY_VOB", "GSEZ_VOB",
                 "GEIX_VOB", "GEIY_VOB", "GEIZ_VOB"]:
-        if np.abs(input_data.meta[key]) < cut_off_speed:
-            input_data.meta[key] = 0. * u.m / u.s
+        if np.abs(input_data.meta[key].value) < cut_off_speed.value:
+            input_data.meta[key].value *= 0.
 
     return input_data
 

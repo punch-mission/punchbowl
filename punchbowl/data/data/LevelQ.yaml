@@ -109,8 +109,11 @@ Products:
             TITLE: PUNCH Level-Q Unpolarized F-corona-subtracted QuickPUNCH Mosaic
             OBSTYPE: Unpolarized QuickPUNCH mosaic
             TYPECODE: QA
-            INSTRUME: "{craftname}"
-            TELESCOP: "{obsname}"
+            INSTRUME: "WFI"
+            DETECTOR: "Mosaic"
+            TELESCOP: "PUNCH-1-2-3"
+            MEASUREMENT: "total-brightness"
+            NICKNAME: "LQ_QAM"
             OBSCODE: M
         omits: [ HAS_WFI1, HAS_WFI2, HAS_WFI3, HAS_NFI4, ALL_INPT, CTRXWFI1, CTRYWFI1, CTRXWFI2, CTRYWFI2, CTRXWFI3,
                  CTRYWFI3, CTRXNFI4, CTRYNFI4 ]
@@ -122,8 +125,11 @@ Products:
             TITLE: PUNCH Level-Q Unpolarized QuickPUNCH NFI Image
             OBSTYPE: Unpolarized NFI QuickPUNCH image
             TYPECODE: QN
-            INSTRUME: "{craftname}"
-            TELESCOP: "{obsname}"
+            INSTRUME: "NFI"
+            DETECTOR: "Coronagraph"
+            TELESCOP: "PUNCH-4"
+            MEASUREMENT: "total-brightness"
+            NICKNAME: "LQ_QNN"
             OBSCODE: N
             HAS_NFI4: 1
             ALL_INPT: 1

@@ -960,6 +960,21 @@ def set_spacecraft_location_to_earth(input_data: PUNCHCube) -> PUNCHCube:
     input_data.meta["SOLAR_EP"] = get_p_angle(time_obs).to(u.deg).value
     input_data.meta["CAR_ROT"] = float(sun.carrington_rotation_number(time_obs))
 
+    # Manually set very small distances and speeds to 0
+    cut_off_distance = 1.e-3 * u.m
+    cut_off_speed = cut_off_distance / u.s
+    for key in ["HEEX_OBS", "HEEY_OBS", "HEEZ_OBS",
+                "HCIX_OBS", "HCIY_OBS", "HCIZ_OBS",
+                "HEQX_OBS", "HEQY_OBS", "HEQZ_OBS",
+                "GSEX_OBS", "GSEY_OBS", "GSEZ_OBS",
+                "GEIX_OBS", "GEIY_OBS", "GEIZ_OBS"]:
+        if np.abs(input_data.meta[key]) < cut_off_distance:
+            input_data.meta[key] = 0.
+    for key in ["GSEX_VOB", "GSEY_VOB", "GSEZ_VOB",
+                "GEIX_VOB", "GEIY_VOB", "GEIZ_VOB"]:
+        if np.abs(input_data.meta[key]) < cut_off_speed:
+            input_data.meta[key] = 0.
+
     return input_data
 
 

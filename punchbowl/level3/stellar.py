@@ -40,9 +40,9 @@ def polarize_solar_to_celestial(input_data: PUNCHCube, dtype: np.dtype | None = 
     # Create a data collection for M, Z, P components
     mzp_angles = [-60, 0, 60]*u.degree
 
-    ncols, nrows = input_data.data[0].shape
-    wcs1 = (calculate_helio_wcs_from_celestial(input_data.wcs, input_data.meta.astropy_time, input_data.data.shape)
-            .deepcopy().celestial)
+    ncols, nrows = input_data.data.shape[-2:]
+    wcs1 = calculate_helio_wcs_from_celestial(input_data.wcs.celestial, input_data.meta.astropy_time,
+                                              input_data.data.shape[-2:])
     wcs2 = input_data.wcs.deepcopy().celestial
 
     # Converting polarization w.r.t. Celestial North
@@ -54,7 +54,7 @@ def polarize_solar_to_celestial(input_data: PUNCHCube, dtype: np.dtype | None = 
 
     collection_contents = [
         (label,
-         PUNCHCube(data=input_data.data[i],
+         PUNCHCube(data=input_data.data[..., i, :, :],
                 wcs=wcs1,
                 meta={"POLAR": angle}))
         for label, i, angle in zip(["M", "Z", "P"], [0, 1, 2], mzp_angles, strict=False)
@@ -66,7 +66,7 @@ def polarize_solar_to_celestial(input_data: PUNCHCube, dtype: np.dtype | None = 
 
     valid_keys = [key for key in celestial_data_collection if key != "alpha"]
 
-    output.data[...] = np.array([celestial_data_collection[key].data for key in valid_keys], dtype=dtype)
+    output.data[...] = np.stack([celestial_data_collection[key].data for key in valid_keys], dtype=dtype, axis=-3)
 
     output.meta.history.add_now("LEVEL3-convert2celestial", "Convert mzpsolar to Celestial")
 
@@ -83,9 +83,9 @@ def polarize_celestial_to_solar(input_data: PUNCHCube, dtype: np.dtype | None = 
     output = copy.deepcopy(input_data)
 
     # Compute new angles for celestial frame
-    ncols, nrows = input_data.data[0].shape
-    wcs1 = (calculate_helio_wcs_from_celestial(input_data.wcs, input_data.meta.astropy_time, input_data.data.shape)
-            .deepcopy().celestial)
+    ncols, nrows = input_data.data.shape[-2:]
+    wcs1 = calculate_helio_wcs_from_celestial(input_data.wcs.celestial, input_data.meta.astropy_time,
+                                              input_data.data.shape[-2:])
     wcs2 = input_data.wcs.deepcopy().celestial
 
     # Converting polarization w.r.t. Celestial North
@@ -97,7 +97,7 @@ def polarize_celestial_to_solar(input_data: PUNCHCube, dtype: np.dtype | None = 
 
     collection_contents = [
         (f"{np.round(new_angles[i, nrows//2, ncols//2].value)} deg",
-         PUNCHCube(data=input_data.data[i],
+         PUNCHCube(data=input_data.data[..., i, :, :],
                 wcs=wcs1,
                 meta={"POLAR": angle}))
         for i, angle in enumerate(new_angles)
@@ -109,7 +109,7 @@ def polarize_celestial_to_solar(input_data: PUNCHCube, dtype: np.dtype | None = 
 
     valid_keys = [key for key in solar_data_collection if key != "alpha"]
 
-    output.data[...] = np.array([solar_data_collection[key].data for key in valid_keys], dtype=dtype)
+    output.data[...] = np.stack([solar_data_collection[key].data for key in valid_keys], dtype=dtype, axis=-3)
 
     output.meta.history.add_now("LEVEL3-convert2mzpsolar", "Convert Celestial to mzpsolar")
 
@@ -165,7 +165,7 @@ class PUNCHImageProcessor(ImageProcessor):
 
         n.b. This pre-processor is run both during starfield generation and starfield subtraction.
         """
-        if len(image_holder.data.shape) > 2:
+        if image_holder.meta["TYPECODE"].value[0] == "P":
             # Polarized data
             image_holder.data = polarize_solar_to_celestial(
                 PUNCHCube(data=image_holder.data, wcs=image_holder.wcs, meta=image_holder.meta)).data

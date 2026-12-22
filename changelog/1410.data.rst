@@ -1,0 +1,1 @@
+Fixed logic in ALL_INPT header data to properly denote if all WFIs and NFI data are present for Level 3 data.

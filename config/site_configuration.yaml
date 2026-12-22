@@ -1,15 +1,16 @@
-root: "/mnt/archive/soc/data/"
+root: "/d0/punchsoc/real_data/"
 # alignment_source_root: "/mnt/archive/soc/data/"
-ql_root: "/mnt/archive/soc/data/L/"
+ql_root: "/d0/punchsoc/real_data/L/"
 tlm_directory: "/mnt/archive/soc/RAW_CCSDS_DATA/"
 tlm_start_date: "2025-03-11"
 tlm_xls_path: "/home/soc/PUNCH_TLM.xls"
 replay_request_directory: "/mnt/archive/soc/data/replay_requests"
 # old_fileversion_to_filter_in_meta: "0j\\d" # backslashes must be escaped
-write_sha_files: true
-write_quicklooks: true
+write_sha_files: false
+write_quicklooks: false
 # target_date: "2025-09-22"
 credential_name-phoenix: "mariadb-creds"
+credential_name-punch190: "mariadb-creds"
 credential_name-chimera: "chimera-creds"
 credential_name-punch200: "punch200-creds"
 parallel_writers: 4
@@ -33,8 +34,8 @@ cache_layer:
 control:
   launcher:
     description: "Kick off new flows for processing."
-    max_weight_running: 100
-    max_weight_running-punch200: 400
+    max_weight_running: 175
+    max_weight_running-punch200: 450
     max_weight_to_launch_at_once: 175
     max_weight_to_launch_at_once-punch200: 600
     max_flows_to_launch_at_once: 130
@@ -62,7 +63,7 @@ control:
 
 flows:
   level0:
-    enabled: true
+    enabled: false
     run-on: "phoenix"
     concurrency_limit: 1
     priority:
@@ -78,7 +79,7 @@ flows:
 
   level1_early:
     enabled: true
-    run-on: "phoenix,chimera,punch200"
+    run-on: "punch190,punch200"
     priority:
       initial: 1
       seconds: [ 30 ]
@@ -95,7 +96,7 @@ flows:
 
 
   level1_middle:
-    run-on: "chimera"
+    run-on: "punch190"
     enabled: true
     priority:
       initial: 11
@@ -107,7 +108,7 @@ flows:
     options:
 
   level1_late:
-    run-on: "phoenix"
+    run-on: "punch190"
     enabled: true
     priority:
       initial: 21
@@ -120,7 +121,7 @@ flows:
 
   level1_quick:
     run-on: "phoenix"
-    enabled: true
+    enabled: false
     priority:
       initial: 21
       seconds: [ 1 ]
@@ -133,7 +134,7 @@ flows:
 
   levelq_QNN:
     run-on: "punch200"
-    enabled: true
+    enabled: false
     priority:
       initial: 31
       seconds: [1]
@@ -149,7 +150,7 @@ flows:
 
   levelq_CQM:
     run-on: "punch200"
-    enabled: true
+    enabled: false
     priority:
       initial: 41
       seconds: [ 1 ]
@@ -160,7 +161,7 @@ flows:
 
   levelq_CFM:
     run-on: "chimera"
-    enabled: true
+    enabled: false
     priority:
       initial: 51
       seconds: [ 1 ]
@@ -172,7 +173,7 @@ flows:
 
   levelq_CTM:
     run-on: "phoenix"
-    enabled: true
+    enabled: false
     priority:
       initial: 61
       seconds: [ 60 ]
@@ -183,7 +184,7 @@ flows:
 
   levelq_QAM:
     run-on: "phoenix"
-    enabled: true
+    enabled: false
     priority:
       initial: 71
       seconds: [ 60 ]
@@ -194,7 +195,7 @@ flows:
 
   levelq_upload:
     run-on: "phoenix"
-    enabled: true
+    enabled: false
     lookback_days: 2
     priority:
       initial: 60000005
@@ -226,7 +227,7 @@ flows:
       escalation: [1001]
     schedule: "0/10 * * * *"
     launch_weight: 25
-    concurrency_limit: 1
+    trueconcurrency_limit: 1
     model_spacing_hours: 120
     t0: "2025-04-25 00:00:00"
     min_files_per_half: 1400
@@ -261,7 +262,7 @@ flows:
 
   level2_PCA:
     run-on: "punch200"
-    enabled: true
+    enabled: false
     priority:
       initial: 121
       seconds: [1]
@@ -276,7 +277,7 @@ flows:
     options:
 
   construct_f_corona_background:
-    run-on: "chimera"
+    run-on: "punch190"
     enabled: true
     priority:
       initial: 1010
@@ -303,7 +304,7 @@ flows:
     options:
 
   level3_PIM:
-    run-on: "phoenix"
+    run-on: "punch190"
     enabled: true
     priority:
       initial: 141
@@ -326,7 +327,7 @@ flows:
     options:
 
   level3_PAM:
-    run-on: "phoenix"
+    run-on: "punch190"
     enabled: true
     priority:
       initial: 161
@@ -340,7 +341,7 @@ flows:
     options:
 
   level3_CIM:
-    run-on: "chimera"
+    run-on: "punch190"
     enabled: true
     priority:
       initial: 141
@@ -353,7 +354,7 @@ flows:
 
   level3_NFI:
     run-on: "punch200"
-    enabled: true
+    enabled: false
     priority:
       initial: 141
       seconds: [1]
@@ -392,7 +393,7 @@ flows:
     options:
 
   level3_CAM:
-    run-on: "chimera"
+    run-on: "punch190"
     enabled: true
     priority:
       initial: 161
@@ -430,7 +431,7 @@ flows:
 
   movie:
     run-on: "phoenix"
-    enabled: true
+    enabled: false
     priority:
       initial: 10
       seconds: [60]
@@ -442,7 +443,7 @@ flows:
 
   quicklook:
     run-on: "phoenix"
-    enabled: true
+    enabled: false
     priority:
       initial: 10
       seconds: [60]

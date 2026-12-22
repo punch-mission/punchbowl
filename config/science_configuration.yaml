@@ -1,4 +1,4 @@
-file_version: "0m"
+file_version: "1atest2"
 new_L0_impossible_after_days: 7
 prioritize_most_recent_n_days: 3
 nfi_wfi_divide_radius: 265
@@ -37,6 +37,7 @@ flows:
     description: "Creates Level 1 with preliminary stray light removal."
     tags: ["L1"]
     n_alignment_iterations: 50
+    observatories: 1,2,3
     options:
 
 
@@ -131,13 +132,15 @@ flows:
     description: "Creates Level 2 files."
     tags: [ "L2" ]
     trim_edges_px: 0
-    accepted_phases: "5,6,7"
+    accepted_phases: "1,2,3,4,5,6,7"
+    alpha_file_path: "/home/samuel.vankooten/alphas-2025-08-15.txt"
     options:
 
   level2_clear:
     description: "Creates Level 2 clear files."
     tags: [ "L2" ]
     trim_edges_px: 0
+    alpha_file_path: "/home/samuel.vankooten/alphas-2025-08-15.txt"
     options:
 
   level2_PCA:

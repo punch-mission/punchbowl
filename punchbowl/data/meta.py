@@ -1092,6 +1092,8 @@ def check_moon_in_fov(time_obs_start: DateLike,
 
             if do_image and wcs is not None:
                 moon_icrs = get_body("moon", t)
+                # SkyCoord seems to calculate the wrong pixel values if time (t) is included in the object
+                # Manually selecting only the ra and dec values seems to circumvent this issue
                 x_moon, y_moon = wcs.world_to_pixel_values(moon_icrs.ra.value, moon_icrs.dec.value)
 
                 # Angular separation from image center

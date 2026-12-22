@@ -69,7 +69,8 @@ def sample_ndcube():
             meta['DSUN_OBS'] = 152011862324.1987
 
         celestial_wcs = calculate_celestial_wcs_from_helio(wcs, date_obs, data.shape)
-        return PUNCHCube(data=data, uncertainty=uncertainty, wcs=wcs, meta=meta, celestial_wcs=celestial_wcs)
+        mask = np.zeros(data.shape, dtype=np.bool)
+        return PUNCHCube(data=data, uncertainty=uncertainty, wcs=wcs, meta=meta, celestial_wcs=celestial_wcs, mask=mask)
     return _sample_ndcube
 
 

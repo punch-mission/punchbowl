@@ -3,6 +3,7 @@ import sys
 import pathlib
 from datetime import datetime, timedelta
 
+import numpy as np
 import pytest
 
 from punchbowl.auto.control.cache_layer.f_corona import manager, wrap_if_appropriate
@@ -180,6 +181,7 @@ def test_level3_flow_CTM_runs_with_filenames(sample_ndcube, tmpdir, prefect_test
 
 def test_level3_metadata_not_empty(sample_ndcube,tmpdir,prefect_test_fixture):
     data_list = sample_ndcube(shape=(10, 10), code="CIM", level="3")
+    nfi_list = sample_ndcube(shape=(10, 10), code="XR4", level="3")
 
     data_list.meta['CALFCOR1'] = "F-corona_file_1.fits"
     data_list.meta['CALFCOR2'] = "F-corona_file_2.fits"
@@ -187,6 +189,8 @@ def test_level3_metadata_not_empty(sample_ndcube,tmpdir,prefect_test_fixture):
     data_list.meta['MOONDIST'] = 0.
     data_list.meta['MOON_X'] = 0.
     data_list.meta['MOON_Y'] = 0.
+
+    data_list.meta['HAS_WFI1'].value = data_list.meta['HAS_WFI2'].value = data_list.meta['HAS_WFI3'].value = 1
 
     before_starfield_model = sample_ndcube(shape=(10, 10), code="CSM", level="3")
     before_starfield_model_path = os.path.join(tmpdir, f"before_starfield.fits")
@@ -206,6 +210,7 @@ def test_level3_metadata_not_empty(sample_ndcube,tmpdir,prefect_test_fixture):
                                  after_starfield_model_path,
                                  output_filename = None)
 
+    assert output[0].meta['ALL_INPT'].value == 0
     assert output[0].meta['CALFCOR1'].value not in (None, ""), "CALFCOR1 is empty"
     assert output[0].meta['CALFCOR2'].value not in (None, ""), "CALFCOR2 is empty"
 
@@ -235,3 +240,12 @@ def test_level3_metadata_not_empty(sample_ndcube,tmpdir,prefect_test_fixture):
     moon_headers = ["MOONDIST","MOON_X","MOON_Y"]
     for keyword in moon_headers:
         assert output[0].meta[keyword].value not in (None, ""), f"{keyword}: {output[0].meta[keyword].value}"
+
+    output = level3_core_flow([data_list],
+                              [nfi_list],
+                              before_starfield_model_path,
+                              after_starfield_model_path,
+                              nfi_wfi_divide_radius = 3,
+                              output_filename = None)
+    assert output[0].meta['HAS_NFI4'].value == 1
+    assert output[0].meta['ALL_INPT'].value == 1

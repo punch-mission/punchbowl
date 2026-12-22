@@ -42,8 +42,8 @@ def polarize_solar_to_celestial(input_data: PUNCHCube, dtype: np.dtype | None = 
 
     ncols, nrows = input_data.data[0].shape
     wcs1 = (calculate_helio_wcs_from_celestial(input_data.wcs, input_data.meta.astropy_time, input_data.data.shape)
-            .deepcopy().dropaxis(2))
-    wcs2 = input_data.wcs.deepcopy().dropaxis(2)
+            .deepcopy().celestial)
+    wcs2 = input_data.wcs.deepcopy().celestial
 
     # Converting polarization w.r.t. Celestial North
     angle_solar_north = solnorth_from_wcs(wcs1, (nrows, ncols))
@@ -54,7 +54,7 @@ def polarize_solar_to_celestial(input_data: PUNCHCube, dtype: np.dtype | None = 
 
     collection_contents = [
         (label,
-         PUNCHCube(data=input_data[i].data,
+         PUNCHCube(data=input_data.data[i],
                 wcs=wcs1,
                 meta={"POLAR": angle}))
         for label, i, angle in zip(["M", "Z", "P"], [0, 1, 2], mzp_angles, strict=False)
@@ -85,8 +85,8 @@ def polarize_celestial_to_solar(input_data: PUNCHCube, dtype: np.dtype | None = 
     # Compute new angles for celestial frame
     ncols, nrows = input_data.data[0].shape
     wcs1 = (calculate_helio_wcs_from_celestial(input_data.wcs, input_data.meta.astropy_time, input_data.data.shape)
-            .deepcopy().dropaxis(2))
-    wcs2 = input_data.wcs.deepcopy().dropaxis(2)
+            .deepcopy().celestial)
+    wcs2 = input_data.wcs.deepcopy().celestial
 
     # Converting polarization w.r.t. Celestial North
     angle_solar_north = solnorth_from_wcs(wcs1, (nrows, ncols))
@@ -97,7 +97,7 @@ def polarize_celestial_to_solar(input_data: PUNCHCube, dtype: np.dtype | None = 
 
     collection_contents = [
         (f"{np.round(new_angles[i, nrows//2, ncols//2].value)} deg",
-         PUNCHCube(data=input_data[i].data,
+         PUNCHCube(data=input_data.data[i],
                 wcs=wcs1,
                 meta={"POLAR": angle}))
         for i, angle in enumerate(new_angles)

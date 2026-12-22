@@ -218,8 +218,6 @@ def levelq_CTM_core_flow(data_list: list[str] | list[PUNCHCube],  # noqa: N802
         o.meta.history = d.meta.history
         o.meta["CALFCOR1"] = os.path.basename(before_f_corona_model_path)
         o.meta["CALFCOR2"] = os.path.basename(after_f_corona_model_path)
-        # TODO; I don't think the moon values are being set properly since they have to be converted from individual
-        # WFI frames to the mosaic frame pixels
         for key in ["FILEVRSN", "ALL_INPT", "HAS_WFI1", "HAS_WFI2", "HAS_WFI3", "HAS_NFI4", "DATE-AVG", "DATE-OBS",
                     "DATE-BEG", "DATE-END", "CTRXWFI1", "CTRYWFI1", "CTRXWFI2", "CTRYWFI2", "CTRXWFI3", "CTRYWFI3",
                     "CTRXNFI4", "CTRYNFI4", "MOONDIST", "MOON_X", "MOON_Y"]:

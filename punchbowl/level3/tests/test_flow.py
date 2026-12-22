@@ -180,7 +180,7 @@ def test_level3_flow_CTM_runs_with_filenames(sample_ndcube, tmpdir, prefect_test
 
 
 def test_level3_metadata_not_empty(sample_ndcube,tmpdir,prefect_test_fixture):
-    data_list = sample_ndcube(shape=(10, 10), code="CIM", level="3")
+    data_list = sample_ndcube(shape=(10, 10), code="CIM", level="3", include_mask=True)
     nfi_list = sample_ndcube(shape=(10, 10), code="XR4", level="3")
 
     data_list.meta['CALFCOR1'] = "F-corona_file_1.fits"

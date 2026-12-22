@@ -14,7 +14,6 @@ from dateutil.parser import parse as parse_datetime_str
 from ndcube import NDCollection
 from remove_starfield import BlockMasker, ImageHolder, ImageProcessor, Starfield
 from remove_starfield.reducers import GaussianReducer
-from reproject import reproject_adaptive
 from scipy.stats import circmean
 from solpolpy import resolve
 from solpolpy.util import solnorth_from_wcs
@@ -41,10 +40,10 @@ def polarize_solar_to_celestial(input_data: PUNCHCube, dtype: np.dtype | None = 
     # Create a data collection for M, Z, P components
     mzp_angles = [-60, 0, 60]*u.degree
 
-    ncols, nrows = input_data.data[0].shape
-    wcs1 = (calculate_helio_wcs_from_celestial(input_data.wcs, input_data.meta.astropy_time, input_data.data.shape)
-            .deepcopy().dropaxis(2))
-    wcs2 = input_data.wcs.deepcopy().dropaxis(2)
+    ncols, nrows = input_data.data.shape[-2:]
+    wcs1 = calculate_helio_wcs_from_celestial(input_data.wcs.celestial, input_data.meta.astropy_time,
+                                              input_data.data.shape[-2:])
+    wcs2 = input_data.wcs.deepcopy().celestial
 
     # Converting polarization w.r.t. Celestial North
     angle_solar_north = solnorth_from_wcs(wcs1, (nrows, ncols))
@@ -55,7 +54,7 @@ def polarize_solar_to_celestial(input_data: PUNCHCube, dtype: np.dtype | None = 
 
     collection_contents = [
         (label,
-         PUNCHCube(data=input_data[i].data,
+         PUNCHCube(data=input_data.data[..., i, :, :],
                 wcs=wcs1,
                 meta={"POLAR": angle}))
         for label, i, angle in zip(["M", "Z", "P"], [0, 1, 2], mzp_angles, strict=False)
@@ -67,7 +66,7 @@ def polarize_solar_to_celestial(input_data: PUNCHCube, dtype: np.dtype | None = 
 
     valid_keys = [key for key in celestial_data_collection if key != "alpha"]
 
-    output.data[...] = np.array([celestial_data_collection[key].data for key in valid_keys], dtype=dtype)
+    output.data[...] = np.stack([celestial_data_collection[key].data for key in valid_keys], dtype=dtype, axis=-3)
 
     output.meta.history.add_now("LEVEL3-convert2celestial", "Convert mzpsolar to Celestial")
 
@@ -84,10 +83,10 @@ def polarize_celestial_to_solar(input_data: PUNCHCube, dtype: np.dtype | None = 
     output = copy.deepcopy(input_data)
 
     # Compute new angles for celestial frame
-    ncols, nrows = input_data.data[0].shape
-    wcs1 = (calculate_helio_wcs_from_celestial(input_data.wcs, input_data.meta.astropy_time, input_data.data.shape)
-            .deepcopy().dropaxis(2))
-    wcs2 = input_data.wcs.deepcopy().dropaxis(2)
+    ncols, nrows = input_data.data.shape[-2:]
+    wcs1 = calculate_helio_wcs_from_celestial(input_data.wcs.celestial, input_data.meta.astropy_time,
+                                              input_data.data.shape[-2:])
+    wcs2 = input_data.wcs.deepcopy().celestial
 
     # Converting polarization w.r.t. Celestial North
     angle_solar_north = solnorth_from_wcs(wcs1, (nrows, ncols))
@@ -98,7 +97,7 @@ def polarize_celestial_to_solar(input_data: PUNCHCube, dtype: np.dtype | None = 
 
     collection_contents = [
         (f"{np.round(new_angles[i, nrows//2, ncols//2].value)} deg",
-         PUNCHCube(data=input_data[i].data,
+         PUNCHCube(data=input_data.data[..., i, :, :],
                 wcs=wcs1,
                 meta={"POLAR": angle}))
         for i, angle in enumerate(new_angles)
@@ -110,7 +109,7 @@ def polarize_celestial_to_solar(input_data: PUNCHCube, dtype: np.dtype | None = 
 
     valid_keys = [key for key in solar_data_collection if key != "alpha"]
 
-    output.data[...] = np.array([solar_data_collection[key].data for key in valid_keys], dtype=dtype)
+    output.data[...] = np.stack([solar_data_collection[key].data for key in valid_keys], dtype=dtype, axis=-3)
 
     output.meta.history.add_now("LEVEL3-convert2mzpsolar", "Convert Celestial to mzpsolar")
 
@@ -128,6 +127,8 @@ class PUNCHImageProcessor(ImageProcessor):
     def load_image(self, filename: str) -> ImageHolder | None:
         """
         Load a PUNCH data into a container usable for starfield model generation.
+
+        n.b. This loader is run during starfield generation but not starfield subtraction.
 
         Parameters
         ----------
@@ -152,17 +153,24 @@ class PUNCHImageProcessor(ImageProcessor):
         if self.apply_mask:
             mask = cube.data == 0
 
-        if len(cube.data.shape) == 2:
-            # It's clear data
-            data = cube.data
-        else:  # it's polarized
-            cube = polarize_solar_to_celestial(cube, dtype=np.float32)
-            data = cube.data
+        data = cube.data
 
         if self.apply_mask:
             data[..., mask] = np.nan
         return ImageHolder(data, cube.wcs.celestial, cube.meta)
 
+    def preprocess_image(self, image_holder: ImageHolder) -> ImageHolder:
+        """
+        Pre-process an image array.
+
+        n.b. This pre-processor is run both during starfield generation and starfield subtraction.
+        """
+        if image_holder.meta["TYPECODE"].value[0] == "P":
+            # Polarized data
+            image_holder.data = polarize_solar_to_celestial(
+                PUNCHCube(data=image_holder.data, wcs=image_holder.wcs, meta=image_holder.meta)).data
+
+        return image_holder
 
 def load_wcs(filename: str) -> WCS | None:
     """
@@ -188,7 +196,6 @@ def load_wcs(filename: str) -> WCS | None:
     except (OSError, IndexError, KeyError, ValueError):
         return None
 
-"""Calculate a tightly-cropped model WCS."""
 def determine_wcs(filenames: list, map_scale: float) -> WCS:
     """
     Calculate a tightly-cropped model WCS.
@@ -468,69 +475,63 @@ def subtract_starfield_background_task(data_object: PUNCHCube,
     star_datacube_before = load_ndcube_from_fits(before_starfield_path)
     star_datacube_after = load_ndcube_from_fits(after_starfield_path)
 
-    starfield_reprojected_before = reproject_adaptive(
-        (np.stack([star_datacube_before.data, star_datacube_before.uncertainty.array], axis=0),
-        star_datacube_before.celestial_wcs.celestial),
-        data_object.celestial_wcs.celestial,
-        shape_out=data_object.data.shape[-2:], # Exclude uncertainty array if it exists
-        return_footprint=False)
+    original_mask = (data_object.data == 0) * ~np.isfinite(data_object.uncertainty.array)
+    celestial_wcs = data_object.celestial_wcs.celestial
 
-    starfield_reprojected_after = reproject_adaptive(
-        (np.stack([star_datacube_after.data, star_datacube_after.uncertainty.array], axis=0),
-        star_datacube_after.celestial_wcs.celestial),
-        data_object.celestial_wcs.celestial,
-        shape_out=data_object.data.shape[-2:], # Exclude uncertainty array if it exists
-        return_footprint=False)
+    # The starfield models are built in the celestial polarization frame, so the image must be put in that frame too
+    image_data = data_object.data
+    # Each starfield model is handed to remove_starfield in its own celestial frame, so that it is reprojected
+    # exactly once (into the image frame). remove_starfield blurs the image to match one reprojection to build
+    # the model plus one to bring it back, so any extra reprojection (e.g. pre-reprojecting the models into the
+    # image frame to interpolate them) over-blurs the model relative to the image and leaves star residuals.
+    # Interpolating the two subtracted images afterward is equivalent to interpolating the models, since the
+    # subtraction is linear.
+    image_holder = ImageHolder(image_data, celestial_wcs, data_object.meta)
+    subtracted_cubes = []
+    for star_datacube in (star_datacube_before, star_datacube_after):
+        starfield_model = Starfield(
+            np.stack((star_datacube.data, star_datacube.uncertainty.array), axis=0),
+            star_datacube.celestial_wcs.celestial,
+        )
+        subtracted = starfield_model.subtract_from_image(
+            # The second layer here doesn't actually get used, but we need something for compatibility with the
+            # starfield model's second layer, which holds its uncertainty. (We keep the difference of the first
+            # layers as our output image, but we use only the reprojected starfield's second layer, which we add in
+            # quadrature with the input image's uncertainty.)
+            ImageHolder(np.stack((image_holder.data, image_holder.data)), celestial_wcs, data_object.meta),
+            handle_wrap_point=False, processor=PUNCHImageProcessor())
 
-    starfield_before = PUNCHCube(data=starfield_reprojected_before[0],
-                            uncertainty = StdDevUncertainty(starfield_reprojected_before[1]),
-                            wcs = data_object.celestial_wcs, meta=star_datacube_before.meta)
-    starfield_after = PUNCHCube(data=starfield_reprojected_after[0],
-                            uncertainty = StdDevUncertainty(starfield_reprojected_after[1]),
-                            wcs = data_object.celestial_wcs, meta=star_datacube_after.meta)
+        # Channel 0 is the subtracted data; for channel 1 we only want the starfield uncertainty sample
+        subtracted_cubes.append(PUNCHCube(data=subtracted.subtracted[0],
+                                          uncertainty=StdDevUncertainty(subtracted.starfield_sample[1]),
+                                          wcs=celestial_wcs,
+                                          # Store the starfield meta to assign its DATE-OBS to this subtracted image,
+                                          # which is used in the interpolation
+                                          meta=star_datacube.meta))
 
-    starfield_data_interpolated, starfield_uncert_interpolated = interpolate_data(
-        starfield_before,
-        starfield_after,
+    subtracted_data, starfield_uncertainty = interpolate_data(
+        subtracted_cubes[0],
+        subtracted_cubes[1],
         data_object.meta.datetime,
         allow_extrapolation=False,
         and_uncertainty=True,
         infill_nans=True)
 
-    star_datacube = PUNCHCube(
-        data=starfield_data_interpolated,
-        uncertainty=StdDevUncertainty(starfield_uncert_interpolated),
-        wcs=data_object.celestial_wcs,
-        meta=star_datacube_before.meta,
-    )
+    if is_polarized:
+        subtracted_data = polarize_celestial_to_solar(
+            PUNCHCube(data=subtracted_data, wcs=data_object.celestial_wcs, meta=data_object.meta)).data
 
-    starfield_model = Starfield(
-        np.stack((star_datacube.data, star_datacube.uncertainty.array), axis=0),
-        data_object.celestial_wcs.celestial,
-    )
-
-    original_mask = (data_object.data == 0) * ~np.isfinite(data_object.uncertainty.array)
-
-    subtracted = starfield_model.subtract_from_image(
-        PUNCHCube(data=np.stack((data_object.data, data_object.uncertainty.array)),
-               wcs=data_object.celestial_wcs.celestial,
-               meta=data_object.meta),
-        handle_wrap_point=False,
-        processor=PUNCHImageProcessor(key="A"))
-
-    data_object.data[...] = subtracted.subtracted[0]
-    data_object.uncertainty.array[...] = np.sqrt(data_object.uncertainty.array**2 +
-                                                 subtracted.subtracted[1]**2)
+    data_object.data[...] = subtracted_data
+    data_object.uncertainty.array[...] = np.sqrt(data_object.uncertainty.array**2 + starfield_uncertainty**2)
 
     # Reset the data to be zero in invalid regions
     data_object.data[original_mask] = 0
     data_object.data[~np.isfinite(data_object.data)] = 0
 
     data_object.meta.history.add_now("LEVEL3-subtract_starfield_background", "subtracted starfield background")
-    output = polarize_celestial_to_solar(data_object) if is_polarized else data_object
     logger.info("subtract_starfield_background finished")
 
-    return output
+    return data_object
 
 
 def create_empty_starfield_background(data_object: PUNCHCube) -> np.ndarray:

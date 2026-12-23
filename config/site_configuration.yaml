@@ -8,11 +8,12 @@ replay_request_directory: "/mnt/archive/soc/data/replay_requests"
 # old_fileversion_to_filter_in_meta: "0j\\d" # backslashes must be escaped
 write_sha_files: false
 write_quicklooks: false
-# target_date: "2025-09-22"
+target_date: "2025-09-22"
 credential_name-phoenix: "mariadb-creds"
 credential_name-punch190: "mariadb-creds"
 credential_name-chimera: "chimera-creds"
 credential_name-punch200: "punch200-creds"
+umask: '0000'
 parallel_writers: 4
 
 quality_check:

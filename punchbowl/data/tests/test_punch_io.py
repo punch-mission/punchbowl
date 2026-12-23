@@ -38,7 +38,7 @@ SAMPLE_SPACECRAFT_DEF_PATH = os.path.join(TESTDATA_DIR, "spacecraft.yaml")
 
 @pytest.fixture
 def sample_ndcube():
-    def _sample_ndcube(shape, code="PM1", level="0", date_obs=None, crota=0):
+    def _sample_ndcube(shape, code="PM1", level="0", date_obs=None, crota=0, include_mask=False):
         date_obs = date_obs or str(datetime(2024, 2, 22, 16, 0, 1))
         data = np.random.random(shape).astype(np.float32)
         uncertainty = StdDevUncertainty(np.sqrt(np.abs(data)))
@@ -72,7 +72,11 @@ def sample_ndcube():
             meta['DSUN_OBS'] = 152011862324.1987
 
         celestial_wcs = calculate_celestial_wcs_from_helio(wcs, date_obs, data.shape)
-        return PUNCHCube(data=data, uncertainty=uncertainty, wcs=wcs, meta=meta, celestial_wcs=celestial_wcs)
+        if include_mask:
+            mask = np.zeros(data.shape, dtype=np.bool)
+        else:
+            mask = None
+        return PUNCHCube(data=data, uncertainty=uncertainty, wcs=wcs, meta=meta, celestial_wcs=celestial_wcs, mask=mask)
     return _sample_ndcube
 
 

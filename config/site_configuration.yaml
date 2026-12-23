@@ -1,6 +1,8 @@
 root: "/d0/punchsoc/real_data/"
+root-punch200: "/mnt/punchsoc/real_data/"
 # alignment_source_root: "/mnt/archive/soc/data/"
 ql_root: "/d0/punchsoc/real_data/L/"
+ql_root-punch200: "/mnt/punchsoc/real_data/L/"
 tlm_directory: "/mnt/archive/soc/RAW_CCSDS_DATA/"
 tlm_start_date: "2025-03-11"
 tlm_xls_path: "/home/soc/PUNCH_TLM.xls"

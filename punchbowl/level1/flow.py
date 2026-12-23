@@ -16,12 +16,13 @@ from punchbowl.level1.alignment import align_task
 from punchbowl.level1.deficient_pixel import remove_deficient_pixels_task
 from punchbowl.level1.despike import despike_polseq_task
 from punchbowl.level1.destreak import destreak_task
+from punchbowl.level1.dynamic_psf import correct_dynamic_psf_task
 from punchbowl.level1.dynamic_stray_light import remove_dynamic_stray_light_task
 from punchbowl.level1.initial_uncertainty import update_initial_uncertainty_task
 from punchbowl.level1.nfi_dynamic_stray_light import remove_nfi_stray_light
-from punchbowl.level1.psf import correct_psf_task
 from punchbowl.level1.quartic_fit import perform_quartic_fit_task
 from punchbowl.level1.sqrt import decode_sqrt_data
+from punchbowl.level1.static_psf import correct_static_psf_task
 from punchbowl.level1.stray_light import remove_stray_light_task
 from punchbowl.level1.vignette import correct_vignetting_task
 from punchbowl.prefect import get_logger, punch_flow
@@ -74,9 +75,11 @@ def level1_early_core_flow(  # noqa: C901
     do_align: bool = True,
     distortion_path: str | None = None,
     psf_model_path: str | DataLoader | None = None,
+    dynamic_psf_target_path: str | DataLoader | None = None,
     max_workers: int | None = None,
     n_alignment_workers: int | None = None,
     n_alignment_iterations: int = 50,
+    alignment_source_root: str | None = None,
     output_filename: list[str] | None = None,
     mask_path: str | None = None,
 ) -> list[PUNCHCube]:
@@ -89,6 +92,26 @@ def level1_early_core_flow(  # noqa: C901
     for i, this_data in enumerate(input_data):
         l0_data = load_image_task(this_data) if isinstance(this_data, str) else this_data
         data = l0_data
+
+        if alignment_source_root is not None:
+            if not isinstance(this_data, str):
+                raise ValueError("alignment_source_root requires the flow to have file path inputs, not NDCube inputs")
+            # We have a full path to the L0 file we're processing. We need to work out the root_directory portion and
+            # replace it with the alignment_source_root (as the source files for the alignment data might not be in
+            # the same directory tree as the L0s). Then the latter portion has to be modified to point to the aligned
+            # X file. This is all a little hacky but it works.
+            # The '/0/' part of the file path is the end of the root directory portion
+            j = this_data.index("/0/")
+            typecode = l0_data.meta["TYPECODE"].value
+            # Generate the latter portion of the file path by replacing the L0 markers and the typecode
+            alignment_source = "1" + this_data[j+2:].replace("L0", "L1").replace(typecode, "X" + typecode[1])
+            # Add alignment_source_root
+            alignment_source = os.path.join(alignment_source_root, alignment_source)
+            if not os.path.exists(alignment_source):
+                logger.warning(f"Alignment source file {alignment_source} not found")
+                alignment_source = None
+        else:
+            alignment_source = None
 
         if data.meta["ISSQRT"].value:
             data = decode_sqrt_data(data)
@@ -163,11 +186,16 @@ def level1_early_core_flow(  # noqa: C901
         else:
             mask = None
 
-        data = correct_psf_task(data, psf_model_path, max_workers=max_workers)
+        data = correct_static_psf_task(data, psf_model_path, max_workers=max_workers)
+        data = correct_dynamic_psf_task(data, dynamic_psf_target_path)
         if do_align:
             if data.meta["BADPKTS"].value:
                 data.meta.history.add_now("LEVEL1-align", "Image has bad packets; no alignment applied")
                 logger.info("Bad packets---alignment skipped")
+            elif alignment_source is not None:
+                data.meta.history.add_now("LEVEL1-align", "Image alignment copied from " + alignment_source)
+                source = load_image_task(alignment_source)
+                data = data.replace(wcs=source.wcs, celestial_wcs=source.celestial_wcs)
             else:
                 data = align_task(data, distortion_path, max_workers=n_alignment_workers or max_workers,
                                   n_rounds=n_alignment_iterations)
@@ -207,6 +235,10 @@ def level1_early_core_flow(  # noqa: C901
         if isinstance(psf_model_path, DataLoader):
             psf_model_path = psf_model_path.src_repr()
         new_meta["CALPSF"] = os.path.basename(psf_model_path) if psf_model_path else ""
+
+        if isinstance(dynamic_psf_target_path, DataLoader):
+            dynamic_psf_target_path = dynamic_psf_target_path.src_repr()
+        new_meta["CALDPSF"] = os.path.basename(dynamic_psf_target_path) if dynamic_psf_target_path else ""
 
         new_meta["FILEVRSN"] = data.meta["FILEVRSN"].value
 

@@ -220,7 +220,7 @@ def levelq_CTM_core_flow(data_list: list[str] | list[PUNCHCube],  # noqa: N802
         o.meta["CALFCOR2"] = os.path.basename(after_f_corona_model_path)
         for key in ["FILEVRSN", "ALL_INPT", "HAS_WFI1", "HAS_WFI2", "HAS_WFI3", "HAS_NFI4", "DATE-AVG", "DATE-OBS",
                     "DATE-BEG", "DATE-END", "CTRXWFI1", "CTRYWFI1", "CTRXWFI2", "CTRYWFI2", "CTRXWFI3", "CTRYWFI3",
-                    "CTRXNFI4", "CTRYNFI4"]:
+                    "CTRXNFI4", "CTRYNFI4", "MOONDIST", "MOON_X", "MOON_Y"]:
             o.meta[key] = d.meta[key].value
         set_spacecraft_location_to_earth(o)
 
@@ -254,12 +254,15 @@ def levelq_QAM_core_flow(data_list: list[str] | list[PUNCHCube],  # noqa: N802
 
     out_list = []
     for d in data_list:
+        # Load the QAM metadata template (loads a blank template)
         output_meta = NormalizedMetadata.load_template("QAM", "Q")
+        # Create QAM PUNCHCube
         o = PUNCHCube(data=d.data, wcs=d.wcs, meta=output_meta, uncertainty=d.uncertainty)
         out_list.append(o)
         o.meta["DATE"] = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3]
         o.meta.history = d.meta.history
-        for key in ["FILEVRSN", "DATE-AVG", "DATE-OBS", "DATE-BEG", "DATE-END"]:
+        # Rewrite relevant metadata from CTM PUNCHCube to QAM PUNCHCube
+        for key in ["FILEVRSN", "DATE-AVG", "DATE-OBS", "DATE-BEG", "DATE-END", "MOONDIST", "MOON_X", "MOON_Y"]:
             o.meta[key] = d.meta[key].value
         set_spacecraft_location_to_earth(o)
 

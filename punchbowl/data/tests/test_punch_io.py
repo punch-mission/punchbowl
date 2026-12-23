@@ -24,10 +24,13 @@ from punchbowl.data.punch_io import (
 )
 from punchbowl.data.punchcube import PUNCHCube
 from punchbowl.data.wcs import calculate_celestial_wcs_from_helio, calculate_pc_matrix
+from punchbowl.exceptions import InvalidDataError
 
 TESTDATA_DIR = os.path.dirname(__file__)
 SAMPLE_FITS_PATH_UNCOMPRESSED = os.path.join(TESTDATA_DIR, "test_data.fits")
 SAMPLE_FITS_PATH_COMPRESSED = os.path.join(TESTDATA_DIR, "test_data.fits")
+SAMPLE_FITS_PATH_VALID = os.path.join(TESTDATA_DIR, "test_data_valid.fits")
+SAMPLE_FITS_PATH_CORRUPTED = os.path.join(TESTDATA_DIR, "test_data_corrupted.fits")
 SAMPLE_OMNIBUS_PATH = os.path.join(TESTDATA_DIR, "omniheader.csv")
 SAMPLE_LEVEL_PATH = os.path.join(TESTDATA_DIR, "LevelTest.yaml")
 SAMPLE_SPACECRAFT_DEF_PATH = os.path.join(TESTDATA_DIR, "spacecraft.yaml")
@@ -76,7 +79,7 @@ def sample_ndcube():
 def test_write_data(sample_ndcube, tmpdir):
     cube = sample_ndcube((50, 50))
     cube.meta["LEVEL"] = "1"
-    cube.meta["TYPECODE"] = "CL"
+    cube.meta["TYPECODE"] = "CR"
     cube.meta["OBSRVTRY"] = "1"
     cube.meta["DATE-OBS"] = str(datetime.now(UTC))
     cube.meta["DATE-END"] = str(datetime.now(UTC))
@@ -289,6 +292,11 @@ def test_load_punchdata_with_history(tmpdir):
     assert reloaded.data.shape == (10, 10)
     assert np.all(reloaded.data == 1)
     os.remove(file_path)
+
+
+def test_corrupted_fits_raises_invalid_data_error() -> None:
+    with pytest.raises(InvalidDataError, match="may be corrupted"):
+        load_ndcube_from_fits(SAMPLE_FITS_PATH_CORRUPTED)
 
 
 def make_empty_distortion_model(num_bins: int, image: np.ndarray) -> tuple:

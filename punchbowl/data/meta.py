@@ -897,12 +897,40 @@ def set_spacecraft_location_to_earth(input_data: PUNCHCube) -> PUNCHCube:
     """Update the spacecraft location metadata."""
     time_obs = input_data.meta.astropy_time
 
+    # Geodetic
     input_data.meta["GEOD_LAT"] = 0.
     input_data.meta["GEOD_LON"] = 0.
     input_data.meta["GEOD_ALT"] = 0.
+    # Geographic
+    input_data.meta["GEOX_OBS"] = 0.
+    input_data.meta["GEOY_OBS"] = 0.
+    input_data.meta["GEOZ_OBS"] = 0.
 
-    coord = get_earth(time_obs)
+    input_data.meta["GEOX_VOB"] = 0.
+    input_data.meta["GEOY_VOB"] = 0.
+    input_data.meta["GEOZ_VOB"] = 0.
+
+    # Calculate Earth center from sunpy
+    coord = get_earth(time_obs,include_velocity=True)
     coord.observer = "earth"
+
+    # S/C Geocentric Solar Ecliptic
+    input_data.meta["GSEX_OBS"] = coord.geocentricsolarecliptic.cartesian.x.to(u.m).value
+    input_data.meta["GSEY_OBS"] = coord.geocentricsolarecliptic.cartesian.y.to(u.m).value
+    input_data.meta["GSEZ_OBS"] = coord.geocentricsolarecliptic.cartesian.z.to(u.m).value
+
+    input_data.meta["GSEX_VOB"] = coord.geocentricsolarecliptic.velocity.d_x.to(u.m/u.s).value
+    input_data.meta["GSEY_VOB"] = coord.geocentricsolarecliptic.velocity.d_y.to(u.m/u.s).value
+    input_data.meta["GSEZ_VOB"] = coord.geocentricsolarecliptic.velocity.d_z.to(u.m/u.s).value
+
+    # S/C Geocentric Earth Equatorial
+    input_data.meta["GEIX_OBS"] = coord.geocentricearthequatorial.cartesian.x.to(u.m).value
+    input_data.meta["GEIY_OBS"] = coord.geocentricearthequatorial.cartesian.y.to(u.m).value
+    input_data.meta["GEIZ_OBS"] = coord.geocentricearthequatorial.cartesian.z.to(u.m).value
+
+    input_data.meta["GEIX_VOB"] = coord.geocentricearthequatorial.velocity.d_x.to(u.m/u.s).value
+    input_data.meta["GEIY_VOB"] = coord.geocentricearthequatorial.velocity.d_y.to(u.m/u.s).value
+    input_data.meta["GEIZ_VOB"] = coord.geocentricearthequatorial.velocity.d_z.to(u.m/u.s).value
 
     # S/C Heliographic Stonyhurst
     input_data.meta["HGLN_OBS"] = coord.heliographic_stonyhurst.lon.value
@@ -931,6 +959,21 @@ def set_spacecraft_location_to_earth(input_data: PUNCHCube) -> PUNCHCube:
 
     input_data.meta["SOLAR_EP"] = get_p_angle(time_obs).to(u.deg).value
     input_data.meta["CAR_ROT"] = float(sun.carrington_rotation_number(time_obs))
+
+    # Manually set very small distances and speeds to 0
+    cut_off_distance = 1.e-3 * u.m
+    cut_off_speed = cut_off_distance / u.s
+    for key in ["HEEX_OBS", "HEEY_OBS", "HEEZ_OBS",
+                "HCIX_OBS", "HCIY_OBS", "HCIZ_OBS",
+                "HEQX_OBS", "HEQY_OBS", "HEQZ_OBS",
+                "GSEX_OBS", "GSEY_OBS", "GSEZ_OBS",
+                "GEIX_OBS", "GEIY_OBS", "GEIZ_OBS"]:
+        if np.abs(input_data.meta[key].value) < cut_off_distance.value:
+            input_data.meta[key].value *= 0.
+    for key in ["GSEX_VOB", "GSEY_VOB", "GSEZ_VOB",
+                "GEIX_VOB", "GEIY_VOB", "GEIZ_VOB"]:
+        if np.abs(input_data.meta[key].value) < cut_off_speed.value:
+            input_data.meta[key].value *= 0.
 
     return input_data
 
@@ -1049,7 +1092,9 @@ def check_moon_in_fov(time_obs_start: DateLike,
 
             if do_image and wcs is not None:
                 moon_icrs = get_body("moon", t)
-                x_moon, y_moon = wcs.world_to_pixel(moon_icrs)
+                # SkyCoord seems to calculate the wrong pixel values if time (t) is included in the object
+                # Manually selecting only the ra and dec values seems to circumvent this issue
+                x_moon, y_moon = wcs.world_to_pixel_values(moon_icrs.ra.value, moon_icrs.dec.value)
 
                 # Angular separation from image center
                 ang_c = float(moon_icrs.transform_to(center_coord.frame).separation(center_coord).to_value(u.deg))

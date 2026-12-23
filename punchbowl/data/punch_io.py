@@ -34,6 +34,7 @@ from punchbowl.data.meta import NormalizedMetadata
 from punchbowl.data.punchcube import PUNCHCube
 from punchbowl.data.visualize import radial_distance
 from punchbowl.data.wcs import GCRSWCS
+from punchbowl.exceptions import InvalidDataError
 
 _ROOT = os.path.abspath(os.path.dirname(__file__))
 
@@ -430,50 +431,54 @@ def _update_statistics(cube: PUNCHCube, modify_inplace: bool = False) -> Normali
 def load_ndcube_from_fits(path: str | Path, key: str = " ", include_provenance: bool = True,
                           include_uncertainty: bool = True, dtype: type = float) -> PUNCHCube:
     """Load a PUNCHCube from a FITS file."""
-    with warnings.catch_warnings(), fits.open(path) as hdul:
-        warnings.filterwarnings(action="ignore", message=".*CROTA.*Human-readable solar north pole angle.*",
-                                category=FITSFixedWarning)
-        primary_hdu = hdul[1]
-        data = primary_hdu.data
-        header = primary_hdu.header
-        # Reset checksum and datasum to match astropy.io.fits behavior
-        header["CHECKSUM"] = ""
-        header["DATASUM"] = ""
-        meta = NormalizedMetadata.from_fits_header(header)
-        if include_provenance:
-            if isinstance(hdul[-1], fits.hdu.BinTableHDU):
-                meta._provenance = hdul[-1].data["provenance"]  # noqa: SLF001
-            else:
-                msg = "Provenance HDU does not appear to be BinTableHDU type."
-                raise ValueError(msg)
-        if "CPDIS1A" in header:
-            # Work around a possible astropy bug, see https://github.com/astropy/astropy/issues/18914
-            del header["CPDIS1A"]
-            del header["CPDIS2A"]
-            del header["DP1A"]
-            del header["DP2A"]
-        wcs = WCS(header, hdul, key=key)
-        celestial_wcs = None
-        if key == " ":
-            try:
-                celestial_wcs = GCRSWCS(header, hdul, key="A", meta=meta)
-                # If we're loading *lots* of cubes at once, keeping two copies of the distortion tables can matter.
-                # Since they're identical, let's de-duplicate them.
-                celestial_wcs.cpdis1 = wcs.cpdis1
-                celestial_wcs.cpdis2 = wcs.cpdis2
-            except KeyError:
-                # Raised if there isn't a WCS under the "A" key
-                warnings.warn("Celestial WCS not found")
-        unit = u.ct
+    try:
+        with warnings.catch_warnings(), fits.open(path) as hdul:
+            warnings.filterwarnings(action="ignore", message=".*CROTA.*Human-readable solar north pole angle.*",
+                                    category=FITSFixedWarning)
+            primary_hdu = hdul[1]
+            data = primary_hdu.data
+            header = primary_hdu.header
+            # Reset checksum and datasum to match astropy.io.fits behavior
+            header["CHECKSUM"] = ""
+            header["DATASUM"] = ""
+            meta = NormalizedMetadata.from_fits_header(header)
+            if include_provenance:
+                if isinstance(hdul[-1], fits.hdu.BinTableHDU):
+                    meta._provenance = hdul[-1].data["provenance"]  # noqa: SLF001
+                else:
+                    msg = "Provenance HDU does not appear to be BinTableHDU type."
+                    raise ValueError(msg)  # noqa: TRY301
+            if "CPDIS1A" in header:
+                # Work around a possible astropy bug, see https://github.com/astropy/astropy/issues/18914
+                del header["CPDIS1A"]
+                del header["CPDIS2A"]
+                del header["DP1A"]
+                del header["DP2A"]
+            wcs = WCS(header, hdul, key=key)
+            celestial_wcs = None
+            if key == " ":
+                try:
+                    celestial_wcs = GCRSWCS(header, hdul, key="A", meta=meta)
+                    # If we're loading *lots* of cubes at once, keeping two copies of the distortion tables can matter.
+                    # Since they're identical, let's de-duplicate them.
+                    celestial_wcs.cpdis1 = wcs.cpdis1
+                    celestial_wcs.cpdis2 = wcs.cpdis2
+                except KeyError:
+                    # Raised if there isn't a WCS under the "A" key
+                    warnings.warn("Celestial WCS not found")
+            unit = u.ct
 
-        if include_uncertainty and len(hdul) >= 3 and isinstance(hdul[2], fits.hdu.CompImageHDU):
-            secondary_hdu = hdul[2]
-            uncertainty = _unpack_uncertainty(secondary_hdu.data.astype(float), data).astype(dtype)
-            mask = np.isinf(uncertainty)
-            uncertainty = StdDevUncertainty(uncertainty)
-        else:
-            uncertainty = None
-            mask = None
+            if include_uncertainty and len(hdul) >= 3 and isinstance(hdul[2], fits.hdu.CompImageHDU):
+                secondary_hdu = hdul[2]
+                uncertainty = _unpack_uncertainty(secondary_hdu.data.astype(float), data).astype(dtype)
+                mask = np.isinf(uncertainty)
+                uncertainty = StdDevUncertainty(uncertainty)
+            else:
+                uncertainty = None
+                mask = None
+    except (OSError, IndexError, ValueError, KeyError) as err:
+        msg = f"Could not read {path}, file may be corrupted."
+        raise InvalidDataError(msg) from err
 
     return PUNCHCube(
         data.view(dtype=data.dtype.newbyteorder()).byteswap().astype(dtype),

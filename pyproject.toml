@@ -88,7 +88,7 @@ pipe = [
     "xlrd >= 2.0.0, <= 2.0.2",
     "pydantic >= 2.11.7, <= 2.14.1",
     "sqlalchemy >= 2.0.40, < 2.1",
-    "dash <= 4.0.0",
+    "dash <= 4.5.2",
     "dash-bootstrap-components <= 2.0.4",
     "dash_bootstrap_templates >= 2.1.0, <= 3.0.1",
     "coolname <= 2.2.0",

@@ -1,0 +1,1 @@
+Updates QuickPUNCH metadata values for INSTRUME, DETECTOR, TELESCOP. Adds a MEASURE and NICKNAME field.

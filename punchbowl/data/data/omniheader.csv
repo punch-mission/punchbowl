@@ -47,6 +47,8 @@ SECTION,TYPE,KEYWORD,VALUE,COMMENT,DATATYPE,NULLABLE,MUTABLE,DEFAULT
 4,keyword,TELESCOP,,Satellite name,str,TRUE,TRUE,
 4,keyword,OBSRVTRY,PUNCH,Observatory name,str,TRUE,TRUE,PUNCH
 4,keyword,DETECTOR,PUNCH,CCD detector 2048x2048 pixels,str,TRUE,TRUE,CCD 2Kx2K
+4,keyword,MEASURE,,Measurement,str,TRUE,TRUE,
+4,keyword,NICKNAME,,Product nickname,str,TRUE,TRUE,
 4,keyword,HAS_WFI1,0,Includes WFI-1 data,int,TRUE,TRUE,0
 4,keyword,HAS_WFI2,0,Includes WFI-2 data,int,TRUE,TRUE,0
 4,keyword,HAS_WFI3,0,Includes WFI-3 data,int,TRUE,TRUE,0

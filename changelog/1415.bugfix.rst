@@ -1,0 +1,1 @@
+This allows for setting a thread limit for the ffmpeg call in animate_punch, and lowers the thread limits used there for the quicklook processing flows.

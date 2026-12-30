@@ -93,7 +93,10 @@ def visualize_query_ready_files(session: Session,
                                     "make_image": make_image, "make_movie": make_movie})
 
 
-    logger.info(f"{len(all_product_codes)} days will be visualized.")
+    logger.info(f"{len(all_product_codes)} days x products will be visualized.")
+    for task_item in all_tasks:
+        logger.info(f"Quicklooking L{task_item["level"]}_{task_item["code"]} : {task_item["day"].date()} : movie {task_item["make_movie"]} : image {task_item["make_image"]}")
+
     return all_ready_files, all_product_codes, all_tasks
 
 
@@ -369,6 +372,8 @@ def quicklook_process_flow(flow_id: int, pipeline_config_path=None, session=None
 
     flow_call_data["file_list"] = file_name_to_full_path(flow_call_data["file_list"], pipeline_config["root"])
     flow_call_data["output_quicklook_dir"] = os.path.join(pipeline_config["ql_root"], flow_call_data["output_quicklook_dir"])
+
+    logger.info(f"Quicklooking L{level}_{code} : {day.date()} : movie {make_movie} : image {make_image}")
 
     try:
         quicklook_core_flow(file_list=flow_call_data["file_list"],

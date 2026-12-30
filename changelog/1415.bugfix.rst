@@ -1,1 +1,1 @@
-This allows for setting a thread limit for the ffmpeg call in animate_punch, and lowers the thread limits used there for the quicklook processing flows.
+This allows for setting a thread limit for the ffmpeg call in animate_punch, and lowers the thread limits used there for the quicklook processing flows. It also outputs more robust logging information for the pipeline dashboard.

@@ -186,7 +186,7 @@ def animate_punch(
     ffmpeg_path : str
         Option to provide a different path to ffmpeg
     ffmpeg_threads : int
-        Number of processing threads for ffmpeg (0 lets ffmpeg optimize automatically)
+        Number of parallel threads for ffmpeg (0 will default to all available cores)
     **plot_kwargs
         Additional formatting arguments passed to plot_punch
 
@@ -221,7 +221,7 @@ def animate_punch(
             "-c:v", "libx264", "-pix_fmt", "yuv420p",
             "-threads", str(ffmpeg_threads),
             str(output_path),
-        ]
+            ]
 
         subprocess.run(ffmpeg_command, check=True, stdout = subprocess.DEVNULL)  # noqa: S603
 

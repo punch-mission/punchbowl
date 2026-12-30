@@ -164,6 +164,7 @@ def animate_punch(
     n_jobs: int | None = None,
     persistence: bool = False,
     ffmpeg_path: str = "ffmpeg",
+    ffmpeg_threads: int = 0,
     **plot_kwargs: dict,
 ) -> None:
     """
@@ -184,6 +185,8 @@ def animate_punch(
         keeping a running value elsewhere. False by default.
     ffmpeg_path : str
         Option to provide a different path to ffmpeg
+    ffmpeg_threads : int
+        Number of processing threads for ffmpeg (0 lets ffmpeg optimize automatically)
     **plot_kwargs
         Additional formatting arguments passed to plot_punch
 
@@ -209,12 +212,16 @@ def animate_punch(
             raise RuntimeError("No frames were created")
 
         ffmpeg_command = [
-            ffmpeg_path, "-y", "-framerate", str(fps),
+            ffmpeg_path, "-y",
+            "-filter_threads", str(ffmpeg_threads),
+            "-threads", str(ffmpeg_threads),
+            "-framerate", str(fps),
             "-i", f"{tmpdir}/frame_%07d.png",
             "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2",
             "-c:v", "libx264", "-pix_fmt", "yuv420p",
+            "-threads", str(ffmpeg_threads),
             str(output_path),
-            ]
+        ]
 
         subprocess.run(ffmpeg_command, check=True, stdout = subprocess.DEVNULL)  # noqa: S603
 

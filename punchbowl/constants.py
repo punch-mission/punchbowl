@@ -57,3 +57,7 @@ SPACECRAFT_ID_HEX = {
     int("0x2C", 16): "WFI02",
     int("0xF9", 16): "WFI03",
 }
+
+# --- Science Flash Block Information ----------------------------------------------------------------------------------
+FLASH_BLOCK_MIN = 2048
+FLASH_BLOCK_MAX = 24575

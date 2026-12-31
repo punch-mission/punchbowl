@@ -324,7 +324,12 @@ def level3_core_flow(data_list: list[str | PUNCHCube],
             out_meta["HAS_NFI4"] = 1
             out_meta["CTRXNFI4"] = 2047.5
             out_meta["CTRYNFI4"] = 2047.5
-            out_meta["ALL_INPT"] = wfi_cube.meta["ALL_INPT"].value
+            out_meta["ALL_INPT"] = (
+                wfi_cube.meta["HAS_WFI1"].value
+                & wfi_cube.meta["HAS_WFI2"].value
+                & wfi_cube.meta["HAS_WFI3"].value
+                & out_meta["HAS_NFI4"].value
+            )
         else:
             if nfi_wfi_mask is not None:
                 # We've been given a radius for a NFI-only region, but we don't have NFI data. Make sure that region

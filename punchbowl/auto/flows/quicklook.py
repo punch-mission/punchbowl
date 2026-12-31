@@ -208,7 +208,8 @@ def generate_quicklook_tbpb(cube: PUNCHCube,
                             make_movie: bool,
                             output_quicklook_dir: str,
                             framerate: int,
-                            ffmpeg_command: str) -> None:
+                            ffmpeg_command: str,
+                            n_threads: int) -> None:
     """Generates quicklook items for data containing total brightness (tB) and polarized brightness (pB)."""
     vmin_pb, vmax_pb = load_quicklook_scaling(level=cube.meta["LEVEL"].value, product=cube.meta["TYPECODE"].value, obscode=cube.meta["OBSCODE"].value)
     vmin_tb, vmax_tb = load_quicklook_scaling(level=cube.meta["LEVEL"].value, product=cube.meta["TYPECODE"].value.replace("P", "C", 1), obscode=cube.meta["OBSCODE"].value)
@@ -231,12 +232,12 @@ def generate_quicklook_tbpb(cube: PUNCHCube,
         os.makedirs(os.path.dirname(path_movie_tb), exist_ok=True)
         os.makedirs(os.path.dirname(path_movie_pb), exist_ok=True)
         cubes = load_many_cubes(file_list)
-        animate_punch(cubes, layer=0, output_path=path_movie_tb, fps=framerate, n_jobs=4, vmin=vmin_tb, vmax=vmax_tb, title_prefix=title_prefix_tb, ffmpeg_path=ffmpeg_command, ffmpeg_threads=4)
-        animate_punch(cubes, layer=1, output_path=path_movie_pb, fps=framerate, n_jobs=4, vmin=vmin_pb, vmax=vmax_pb, title_prefix=title_prefix_pb, ffmpeg_path=ffmpeg_command, ffmpeg_threads=4)
+        animate_punch(cubes, layer=0, output_path=path_movie_tb, fps=framerate, n_jobs=n_threads, vmin=vmin_tb, vmax=vmax_tb, title_prefix=title_prefix_tb, ffmpeg_path=ffmpeg_command, ffmpeg_threads=n_threads)
+        animate_punch(cubes, layer=1, output_path=path_movie_pb, fps=framerate, n_jobs=n_threads, vmin=vmin_pb, vmax=vmax_pb, title_prefix=title_prefix_pb, ffmpeg_path=ffmpeg_command, ffmpeg_threads=n_threads)
         animate_punch(cubes, layer=0, output_path="_thumbnail".join(os.path.splitext(path_movie_tb)),
-                      fps=framerate, n_jobs=4, vmin=vmin_tb, vmax=vmax_tb, title_prefix=title_prefix_tb, ffmpeg_path=ffmpeg_command, ffmpeg_threads=4, dpi=100)
+                      fps=framerate, n_jobs=n_threads, vmin=vmin_tb, vmax=vmax_tb, title_prefix=title_prefix_tb, ffmpeg_path=ffmpeg_command, ffmpeg_threads=n_threads, dpi=100)
         animate_punch(cubes, layer=1, output_path="_thumbnail".join(os.path.splitext(path_movie_pb)),
-                      fps=framerate, n_jobs=4, vmin=vmin_pb, vmax=vmax_pb, title_prefix=title_prefix_pb, ffmpeg_path=ffmpeg_command, ffmpeg_threads=4, dpi=100)
+                      fps=framerate, n_jobs=n_threads, vmin=vmin_pb, vmax=vmax_pb, title_prefix=title_prefix_pb, ffmpeg_path=ffmpeg_command, ffmpeg_threads=n_threads, dpi=100)
 
 
 def generate_quicklook_mzp(cube: PUNCHCube,
@@ -245,7 +246,8 @@ def generate_quicklook_mzp(cube: PUNCHCube,
                            make_movie: bool,
                            output_quicklook_dir: str,
                            framerate: int,
-                           ffmpeg_command: str) -> None:
+                           ffmpeg_command: str,
+                           n_threads: int) -> None:
     """Generates quicklook items for data containing polarized data with minus, zero, and plus polarizer angles (MZP)."""
     vmin, vmax = load_quicklook_scaling(level=cube.meta["LEVEL"].value, product=cube.meta["TYPECODE"].value, obscode=cube.meta["OBSCODE"].value)
 
@@ -262,9 +264,9 @@ def generate_quicklook_mzp(cube: PUNCHCube,
             path_movie = os.path.join(output_quicklook_dir, f"PUNCH_{cube.meta["TYPECODE"].value}{cube.meta["OBSCODE"].value}_{polarizer}_{cube.meta.datetime.strftime("%Y%m%d")}_v{cube.meta["FILEVRSN"].value}.mp4")
             os.makedirs(os.path.dirname(path_movie), exist_ok=True)
             cubes = load_many_cubes(file_list)
-            animate_punch(cubes, layer=layer, output_path=path_movie, fps=framerate, n_jobs=4, vmin=vmin, vmax=vmax, title_prefix=title_prefix, ffmpeg_path=ffmpeg_command, ffmpeg_threads=4)
+            animate_punch(cubes, layer=layer, output_path=path_movie, fps=framerate, n_jobs=n_threads, vmin=vmin, vmax=vmax, title_prefix=title_prefix, ffmpeg_path=ffmpeg_command, ffmpeg_threads=n_threads)
             animate_punch(cubes, layer=layer, output_path="_thumbnail".join(os.path.splitext(path_movie)),
-                          fps=framerate, n_jobs=4, vmin=vmin, vmax=vmax, title_prefix=title_prefix, ffmpeg_path=ffmpeg_command, ffmpeg_threads=4, dpi=100)
+                          fps=framerate, n_jobs=n_threads, vmin=vmin, vmax=vmax, title_prefix=title_prefix, ffmpeg_path=ffmpeg_command, ffmpeg_threads=n_threads, dpi=100)
 
 
 def generate_quicklook_unpolarized(cube: PUNCHCube,
@@ -273,7 +275,8 @@ def generate_quicklook_unpolarized(cube: PUNCHCube,
                                    make_movie: bool,
                                    output_quicklook_dir: str,
                                    framerate: int,
-                                   ffmpeg_command: str) -> None:
+                                   ffmpeg_command: str,
+                                   n_threads: int) -> None:
     """Generates quicklook items for unpolarized data."""
     vmin, vmax = load_quicklook_scaling(level=cube.meta["LEVEL"].value, product=cube.meta["TYPECODE"].value, obscode=cube.meta["OBSCODE"].value)
 
@@ -289,9 +292,9 @@ def generate_quicklook_unpolarized(cube: PUNCHCube,
     if make_movie:
         path_movie = os.path.join(output_quicklook_dir, f"PUNCH_{cube.meta["TYPECODE"].value}{cube.meta["OBSCODE"].value}_tB_{cube.meta.datetime.strftime("%Y%m%d")}_v{cube.meta["FILEVRSN"].value}.mp4")
         cubes = load_many_cubes(file_list)
-        animate_punch(cubes, output_path=path_movie, fps=framerate, n_jobs=4, vmin=vmin, vmax=vmax, title_prefix=title_prefix, ffmpeg_path=ffmpeg_command, ffmpeg_threads=4)
+        animate_punch(cubes, output_path=path_movie, fps=framerate, n_jobs=n_threads, vmin=vmin, vmax=vmax, title_prefix=title_prefix, ffmpeg_path=ffmpeg_command, ffmpeg_threads=n_threads)
         animate_punch(cubes, output_path="_thumbnail".join(os.path.splitext(path_movie)),
-                      fps=framerate, n_jobs=4, vmin=vmin, vmax=vmax, title_prefix=title_prefix, ffmpeg_path=ffmpeg_command, ffmpeg_threads=4, dpi=100)
+                      fps=framerate, n_jobs=n_threads, vmin=vmin, vmax=vmax, title_prefix=title_prefix, ffmpeg_path=ffmpeg_command, ffmpeg_threads=n_threads, dpi=100)
 
 
 @flow()
@@ -300,7 +303,8 @@ def quicklook_core_flow(file_list: list,
                         make_image: bool,
                         make_movie: bool,
                         framerate: int = 10,
-                        ffmpeg_command: str = "ffmpeg") -> None:
+                        ffmpeg_command: str = "ffmpeg",
+                        n_threads: int = 4) -> None:
     """Performs primary quicklook file generation.
 
     Parameters
@@ -315,19 +319,24 @@ def quicklook_core_flow(file_list: list,
         Toggle to create quicklook movie
     framerate : int, optional
         Output movie framerate, by default 10
+    n_threads : int, optional
+        Specified thread limit for animation tasks, by default 4
     """
     cube = load_ndcube_from_fits(file_list[0])
 
     # We used to put `Polar_BpB` in files and changed to `Polar_tBpB`. Keep both for backwards compatibility.
     if cube.meta["OBS-MODE"].value in ["Polar_tBpB", "Polar_BpB"]:
         generate_quicklook_tbpb(cube=cube, file_list=file_list, make_image=make_image, make_movie=make_movie,
-                                output_quicklook_dir=output_quicklook_dir, framerate=framerate, ffmpeg_command=ffmpeg_command)
+                                output_quicklook_dir=output_quicklook_dir, framerate=framerate,
+                                ffmpeg_command=ffmpeg_command, n_threads=n_threads)
     elif cube.meta["OBS-MODE"].value == "Polar_MZP":
         generate_quicklook_mzp(cube=cube, file_list=file_list, make_image=make_image, make_movie=make_movie,
-                               output_quicklook_dir=output_quicklook_dir, framerate=framerate, ffmpeg_command=ffmpeg_command)
+                               output_quicklook_dir=output_quicklook_dir, framerate=framerate,
+                               ffmpeg_command=ffmpeg_command, n_threads=n_threads)
     elif cube.meta["OBS-MODE"].value == "Unpolarized":
         generate_quicklook_unpolarized(cube=cube, file_list=file_list, make_image=make_image, make_movie=make_movie,
-                                       output_quicklook_dir=output_quicklook_dir, framerate=framerate, ffmpeg_command=ffmpeg_command)
+                                       output_quicklook_dir=output_quicklook_dir, framerate=framerate,
+                                       ffmpeg_command=ffmpeg_command, n_threads=n_threads)
     else:
         raise ValueError(f"Undefined quicklook OBS-MODE: {cube.meta['OBS-MODE'].value}")
 
@@ -376,6 +385,8 @@ def quicklook_process_flow(flow_id: int, pipeline_config_path=None, session=None
     flow_call_data["file_list"] = file_name_to_full_path(flow_call_data["file_list"], pipeline_config["root"])
     flow_call_data["output_quicklook_dir"] = os.path.join(pipeline_config["ql_root"], flow_call_data["output_quicklook_dir"])
 
+    n_threads = pipeline_config["flows"]["quicklook"]["n_threads"]
+
     logger.info(f"Quicklooking L{level}_{code} : {day.date()} : movie {make_movie} : image {make_image}")
 
     try:
@@ -384,7 +395,8 @@ def quicklook_process_flow(flow_id: int, pipeline_config_path=None, session=None
                             make_image=make_image,
                             make_movie=make_movie,
                             framerate=flow_call_data["framerate"],
-                            ffmpeg_command=flow_call_data["ffmpeg_cmd"])
+                            ffmpeg_command=flow_call_data["ffmpeg_cmd"],
+                            n_threads=n_threads)
     except Exception as e:
         flow_db_entry.state = "failed"
         flow_db_entry.end_time = datetime.now()

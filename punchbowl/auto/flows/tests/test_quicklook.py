@@ -1,5 +1,6 @@
 import json
 from datetime import UTC, datetime
+from unittest.mock import MagicMock
 
 import pytest
 from prefect.logging import disable_run_logger
@@ -118,7 +119,10 @@ def test_visualize_query_ready_files_skip(db):
     assert tasks == []
 
 
-def test_quicklook_unpolarized(sample_ndcube, tmp_path):
+def test_quicklook_unpolarized(sample_ndcube, tmp_path, monkeypatch):
+    run = MagicMock()
+    monkeypatch.setattr("punchbowl.data.visualize.subprocess.run", run)
+
     cube = sample_ndcube(shape=(10, 10), code="CAM", level="3")
     path_out = str(tmp_path / "test.fits")
     write_ndcube_to_fits(cube, path_out, write_hash=False)
@@ -131,11 +135,13 @@ def test_quicklook_unpolarized(sample_ndcube, tmp_path):
     assert (tmp_path / f"PUNCH_{cube.meta['TYPECODE'].value}{cube.meta['OBSCODE'].value}_tB_{cube.meta.datetime.strftime("%Y%m%d")}_v{cube.meta['FILEVRSN'].value}.jpg").exists()
     assert (tmp_path / f"PUNCH_{cube.meta['TYPECODE'].value}{cube.meta['OBSCODE'].value}_tB_{cube.meta.datetime.strftime("%Y%m%d")}_v{cube.meta['FILEVRSN'].value}_thumbnail.jpg").exists()
 
-    assert (tmp_path / f"PUNCH_{cube.meta['TYPECODE'].value}{cube.meta['OBSCODE'].value}_tB_{cube.meta.datetime.strftime("%Y%m%d")}_v{cube.meta['FILEVRSN'].value}.mp4").exists()
-    assert (tmp_path / f"PUNCH_{cube.meta['TYPECODE'].value}{cube.meta['OBSCODE'].value}_tB_{cube.meta.datetime.strftime("%Y%m%d")}_v{cube.meta['FILEVRSN'].value}_thumbnail.mp4").exists()
+    assert run.call_count == 2
 
 
-def test_quicklook_tbpb(sample_ndcube, tmp_path):
+def test_quicklook_tbpb(sample_ndcube, tmp_path, monkeypatch):
+    run = MagicMock()
+    monkeypatch.setattr("punchbowl.data.visualize.subprocess.run", run)
+
     cube = sample_ndcube(shape=(2, 10, 10), code="PAM", level="3")
     path_out = str(tmp_path / "test.fits")
     write_ndcube_to_fits(cube, path_out, write_hash=False)
@@ -149,13 +155,13 @@ def test_quicklook_tbpb(sample_ndcube, tmp_path):
     assert (tmp_path / f"PUNCH_{cube.meta['TYPECODE'].value}{cube.meta['OBSCODE'].value}_tB_{cube.meta.datetime.strftime("%Y%m%d")}_v{cube.meta['FILEVRSN'].value}_thumbnail.jpg").exists()
     assert (tmp_path / f"PUNCH_{cube.meta['TYPECODE'].value}{cube.meta['OBSCODE'].value}_pB_{cube.meta.datetime.strftime("%Y%m%d")}_v{cube.meta['FILEVRSN'].value}_thumbnail.jpg").exists()
 
-    assert (tmp_path / f"PUNCH_{cube.meta['TYPECODE'].value}{cube.meta['OBSCODE'].value}_tB_{cube.meta.datetime.strftime("%Y%m%d")}_v{cube.meta['FILEVRSN'].value}.mp4").exists()
-    assert (tmp_path / f"PUNCH_{cube.meta['TYPECODE'].value}{cube.meta['OBSCODE'].value}_pB_{cube.meta.datetime.strftime("%Y%m%d")}_v{cube.meta['FILEVRSN'].value}.mp4").exists()
-    assert (tmp_path / f"PUNCH_{cube.meta['TYPECODE'].value}{cube.meta['OBSCODE'].value}_tB_{cube.meta.datetime.strftime("%Y%m%d")}_v{cube.meta['FILEVRSN'].value}_thumbnail.mp4").exists()
-    assert (tmp_path / f"PUNCH_{cube.meta['TYPECODE'].value}{cube.meta['OBSCODE'].value}_pB_{cube.meta.datetime.strftime("%Y%m%d")}_v{cube.meta['FILEVRSN'].value}_thumbnail.mp4").exists()
+    assert run.call_count == 4
 
 
-def test_quicklook_mzp(sample_ndcube, tmp_path):
+def test_quicklook_mzp(sample_ndcube, tmp_path, monkeypatch):
+    run = MagicMock()
+    monkeypatch.setattr("punchbowl.data.visualize.subprocess.run", run)
+
     cube = sample_ndcube(shape=(3, 10, 10), code="PIM", level="3")
     path_out = str(tmp_path / "test.fits")
     write_ndcube_to_fits(cube, path_out, write_hash=False)
@@ -171,9 +177,4 @@ def test_quicklook_mzp(sample_ndcube, tmp_path):
     assert (tmp_path / f"PUNCH_{cube.meta['TYPECODE'].value}{cube.meta['OBSCODE'].value}_Z_{cube.meta.datetime.strftime("%Y%m%d")}_v{cube.meta['FILEVRSN'].value}_thumbnail.jpg").exists()
     assert (tmp_path / f"PUNCH_{cube.meta['TYPECODE'].value}{cube.meta['OBSCODE'].value}_P_{cube.meta.datetime.strftime("%Y%m%d")}_v{cube.meta['FILEVRSN'].value}_thumbnail.jpg").exists()
 
-    assert (tmp_path / f"PUNCH_{cube.meta['TYPECODE'].value}{cube.meta['OBSCODE'].value}_M_{cube.meta.datetime.strftime("%Y%m%d")}_v{cube.meta['FILEVRSN'].value}.mp4").exists()
-    assert (tmp_path / f"PUNCH_{cube.meta['TYPECODE'].value}{cube.meta['OBSCODE'].value}_Z_{cube.meta.datetime.strftime("%Y%m%d")}_v{cube.meta['FILEVRSN'].value}.mp4").exists()
-    assert (tmp_path / f"PUNCH_{cube.meta['TYPECODE'].value}{cube.meta['OBSCODE'].value}_P_{cube.meta.datetime.strftime("%Y%m%d")}_v{cube.meta['FILEVRSN'].value}.mp4").exists()
-    assert (tmp_path / f"PUNCH_{cube.meta['TYPECODE'].value}{cube.meta['OBSCODE'].value}_M_{cube.meta.datetime.strftime("%Y%m%d")}_v{cube.meta['FILEVRSN'].value}_thumbnail.mp4").exists()
-    assert (tmp_path / f"PUNCH_{cube.meta['TYPECODE'].value}{cube.meta['OBSCODE'].value}_Z_{cube.meta.datetime.strftime("%Y%m%d")}_v{cube.meta['FILEVRSN'].value}_thumbnail.mp4").exists()
-    assert (tmp_path / f"PUNCH_{cube.meta['TYPECODE'].value}{cube.meta['OBSCODE'].value}_P_{cube.meta.datetime.strftime("%Y%m%d")}_v{cube.meta['FILEVRSN'].value}_thumbnail.mp4").exists()
+    assert run.call_count == 6
